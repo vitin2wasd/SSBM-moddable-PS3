@@ -40,6 +40,7 @@ orig/*/sys/*
 
 # Python
 .env
+.melee_iso_url
 .venv
 env/
 venv/

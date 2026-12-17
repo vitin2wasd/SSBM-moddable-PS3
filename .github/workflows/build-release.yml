@@ -80,24 +80,62 @@ jobs:
         env:
           ISO_URL: ${{ inputs.iso_url || vars.MELEE_ISO_URL || secrets.MELEE_ISO_URL }}
         run: |
+          ISO="$RUNNER_TEMP/Melee.iso"
+          rm -rf "$ISO"
           if [ -z "$ISO_URL" ]; then
             echo "::error::No ISO link. Add the MELEE_ISO_URL repository secret or variable, or fill the iso_url field when you run the workflow."
             exit 1
           fi
           case "$ISO_URL" in
-            *drive.google.com*)
-              python3 -m pip install --quiet gdown
-              python3 -m gdown --fuzzy "$ISO_URL" -O "$RUNNER_TEMP/Melee.iso"
+            *drive.google.com*|*docs.google.com*)
+              # gdown 7 removed --fuzzy; it reads share links directly now.
+              python3 -m pip install --quiet --break-system-packages gdown
+              python3 -m gdown -O "$ISO" "$ISO_URL" || {
+                echo "::error::Google Drive download failed. Share the file with 'Anyone with the link' and use the file share link (not a folder link)."
+                exit 1
+              }
               ;;
             *)
-              curl -fL --retry 5 --retry-delay 5 -o "$RUNNER_TEMP/Melee.iso" "$ISO_URL"
+              curl -fL --retry 5 --retry-delay 5 -o "$ISO" "$ISO_URL" || {
+                echo "::error::curl could not download the ISO from the link."
+                exit 1
+              }
               ;;
           esac
-          ls -l "$RUNNER_TEMP/Melee.iso"
+          if [ ! -f "$ISO" ]; then
+            # A folder link downloads a folder. Look for a disc image inside it.
+            FOUND="$(find "$ISO" "$RUNNER_TEMP" -maxdepth 4 -type f \( -iname '*.iso' -o -iname '*.gcm' -o -iname '*.ciso' \) 2>/dev/null | head -n 1)"
+            if [ -n "$FOUND" ]; then
+              mv "$FOUND" "$ISO"
+            fi
+          fi
+          if [ ! -f "$ISO" ]; then
+            echo "::error::No disc image file was downloaded. Check the ISO link."
+            exit 1
+          fi
+          BYTES="$(stat -c '%s' "$ISO")"
+          echo "Downloaded $ISO ($BYTES bytes)"
+          if [ "$BYTES" -lt 10485760 ]; then
+            echo "::error::The downloaded file is too small ($BYTES bytes). It is probably an error page, not the ISO. Check the Google Drive sharing settings."
+            head -c 300 "$ISO" || true
+            exit 1
+          fi
 
       - name: Build melee.pkg
         run: |
-          sh BUILD_ME.sh "$RUNNER_TEMP/Melee.iso"
+          LOG="$RUNNER_TEMP/build.log"
+          set +e
+          sh BUILD_ME.sh "$RUNNER_TEMP/Melee.iso" > "$LOG" 2>&1
+          STATUS=$?
+          set -e
+          tail -n 60 "$LOG"
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::BUILD_ME.sh failed with exit code $STATUS."
+            grep -n -i -E '(^|[^a-z])(error|fatal|failed|failure|not found|no such file|undefined reference|cannot|could not)' "$LOG" | tail -n 8 | while IFS= read -r line; do
+              echo "::error::BUILD: ${line:0:800}"
+            done
+            exit "$STATUS"
+          fi
           ls -l ps3/build/ppu/game/melee.pkg
 
       - name: Upload melee.pkg
