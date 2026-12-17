@@ -139,7 +139,7 @@ Melee-PS3 is an AI-assisted project. The port itself was tested on real PS3 hard
 
 ## Credits
 
--Mayo1970: The goat that originally ported ssbm to the ps3
+- [Mayo1970](https://github.com/Mayo1970): The goat that originally ported ssbm to the ps3
 - [doldecomp/melee](https://github.com/doldecomp/melee) and its contributors: the decompilation this port is built on.
 - [PSL1GHT](https://github.com/ps3dev/PSL1GHT) / [ps3toolchain](https://github.com/ps3dev/ps3toolchain): PS3
   homebrew toolchain and runtime library.
