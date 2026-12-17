@@ -1,6 +1,6 @@
 name: Build melee.pkg release
 
-# Makes ps3/build/ppu/game/melee.pkg and attaches it to a GitHub Release.
+# Makes ps3/build/ppu/game/melee.pkg and a source zip (with BUILD_ME.bat) and attaches both to a GitHub Release.
 # Needs a link to your own US Melee 1.02 ISO (clean or ACE-patched).
 # Put the link in the repository secret MELEE_ISO_URL, or type it in iso_url.
 # Google Drive share links and direct download links both work.
@@ -28,6 +28,45 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Make the source zip
+        run: |
+          NAME="Melee-ACE-PS3-BUILD_ME"
+          git archive --format=zip --prefix="$NAME/" -o "$RUNNER_TEMP/$NAME.zip" HEAD
+          ls -l "$RUNNER_TEMP/$NAME.zip"
+          unzip -l "$RUNNER_TEMP/$NAME.zip" | grep -E "BUILD_ME\.(bat|sh)" || {
+            echo "::error::BUILD_ME.bat or BUILD_ME.sh is missing from the zip."
+            exit 1
+          }
+
+      - name: Publish the release and the source zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
+          Super Smash Bros: Melee ACE for the PS3.
+
+          - Custom PS3 name and icon (ACE BUILD logo).
+          - Compiles the vanilla 1.02 code. The 26 standard characters work.
+          - ACE-patched `.dat` files are read from your ISO on the PS3.
+          - Extra ACE characters (Sonic, Tails, ...), L-loads and m-ex menus do not work: this port has no m-ex code loader.
+
+          Files:
+          - `melee.pkg`: install this on the PS3.
+          - `Melee-ACE-PS3-BUILD_ME.zip`: full source with `BUILD_ME.bat`. Unzip it, install Docker Desktop, Git for Windows and Python 3, then drag your Melee 1.02 ISO onto `BUILD_ME.bat` to build `melee.pkg` on your PC.
+
+          Install:
+          1. Copy `melee.pkg` to the PS3 and install it with the Package Manager. Needs CFW or HEN.
+          2. Copy your Melee 1.02 ISO (clean or ACE-patched) to `/dev_hdd0/game/MELE00001/USRDIR/games/` or to `/dev_usbXXX/games/`.
+          3. Start **Super Smash Bros: Melee ACE** from the Game column.
+
+          The package has no game data.
+          EOF
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Melee ACE PS3 $TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP/Melee-ACE-PS3-BUILD_ME.zip" --clobber
 
       - name: Free disk space
         run: |
@@ -59,27 +98,9 @@ jobs:
           sh BUILD_ME.sh "$RUNNER_TEMP/Melee.iso"
           ls -l ps3/build/ppu/game/melee.pkg
 
-      - name: Publish the release
+      - name: Upload melee.pkg
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
-          Super Smash Bros: Melee ACE for the PS3.
-
-          - Custom PS3 name and icon (ACE BUILD logo).
-          - Compiles the vanilla 1.02 code. The 26 standard characters work.
-          - ACE-patched `.dat` files are read from your ISO on the PS3.
-          - Extra ACE characters (Sonic, Tails, ...), L-loads and m-ex menus do not work: this port has no m-ex code loader.
-
-          Install:
-          1. Copy `melee.pkg` to the PS3 and install it with the Package Manager. Needs CFW or HEN.
-          2. Copy your Melee 1.02 ISO (clean or ACE-patched) to `/dev_hdd0/game/MELE00001/USRDIR/games/` or to `/dev_usbXXX/games/`.
-          3. Start **Super Smash Bros: Melee ACE** from the Game column.
-
-          The package has no game data.
-          EOF
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Melee ACE PS3 $TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          fi
           gh release upload "$TAG" ps3/build/ppu/game/melee.pkg --clobber

@@ -111,7 +111,10 @@ field when you start the workflow. Google Drive share links and direct links bot
 
 1. Put `.github/workflows/build-release.yml` on the `main` branch and turn on Actions for the repo.
 2. Go to **Actions → Build melee.pkg release → Run workflow**. Set a tag (default `ace-1.0`) and run it.
-3. When it ends, open **Releases** and download `melee.pkg`.
+3. When it ends, open **Releases** and download `melee.pkg` or `Melee-ACE-PS3-BUILD_ME.zip`.
+
+The zip holds the full source and `BUILD_ME.bat`. Unzip it and drag your ISO onto `BUILD_ME.bat` to build
+`melee.pkg` on your Windows PC. The workflow uploads the zip first, so it is on the release even if the ISO step fails.
 
 Pushing a tag that starts with `v` (for example `v1.0`) also starts the build.
 The runner has no game data; it downloads the ISO from your link for the build only.
