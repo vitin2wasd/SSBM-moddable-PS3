@@ -116,7 +116,8 @@ field when you start the workflow. Google Drive share links and direct links bot
 The zip holds the full source and `BUILD_ME.bat`. Unzip it and drag your ISO onto `BUILD_ME.bat` to build
 `melee.pkg` on your Windows PC. The workflow uploads the zip first, so it is on the release even if the ISO step fails.
 
-Pushing a tag that starts with `v` (for example `v1.0`) also starts the build.
+Pushing a tag that starts with `v` (for example `v1.0`) also starts the build. A push to `main` updates a
+release tagged `ace-latest` with the source zip (and with `melee.pkg` if `MELEE_ISO_URL` is set).
 The runner has no game data; it downloads the ISO from your link for the build only.
 
 ### With Docker

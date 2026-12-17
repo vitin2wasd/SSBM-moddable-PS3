@@ -17,6 +17,8 @@ on:
         required: false
         default: ""
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -42,7 +44,7 @@ jobs:
       - name: Publish the release and the source zip
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'ace-latest' }}
         run: |
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
           Super Smash Bros: Melee ACE for the PS3.
@@ -101,6 +103,6 @@ jobs:
       - name: Upload melee.pkg
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'ace-latest' }}
         run: |
           gh release upload "$TAG" ps3/build/ppu/game/melee.pkg --clobber
