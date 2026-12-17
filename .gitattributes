@@ -3,6 +3,9 @@
 
 # Force strict Unix-style line endings (LF) for shell scripts and dtk config.
 *.sh text eol=lf
+*.mk text eol=lf
+Makefile text eol=lf
+*.ld text eol=lf
 config/**/*.txt text eol=lf
 
 # Always use CRLF for Windows batch scripts.

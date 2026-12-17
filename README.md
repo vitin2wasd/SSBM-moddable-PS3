@@ -9,7 +9,7 @@ It is built with the open-source [PSL1GHT](https://github.com/ps3dev/PSL1GHT) SD
 1. Install `melee.pkg` with the Package Manager on the XMB.
 2. Copy your disc image (rename it `Melee` to `/dev_hdd0/game/MELE00001/USRDIR/games/` or to `/dev_usbXXX/games/` on a USB drive.
    Subfolders are fine.
-3. Start **Super Smash Bros: Melee** from the Game column.
+3. Start **Super Smash Bros: Melee ACE** from the Game column.
 
 **Melee-PS3 does not include any game data.** You need your own disc of the US version, `GALE01` revision 2 (1.02).
 
@@ -80,6 +80,41 @@ The joiner needs no setup.
 ## Compiling
 
 The build makes `ps3/build/ppu/game/melee.pkg`. The maintainer builds in Docker with `ppu-gcc` 7.2.0.
+
+### Quick build: BUILD_ME
+
+`BUILD_ME.sh` does every step below with Docker:
+
+```sh
+sh BUILD_ME.sh /path/to/Melee.iso
+```
+
+On Windows 10/11, drag your Melee 1.02 ISO onto `BUILD_ME.bat` (needs Docker Desktop, Git for Windows and Python 3).
+The ISO can be clean or ACE-patched (m-ex). The script checks the ISO checksum and reports which one it found.
+Without an ISO, `sh BUILD_ME.sh` rebuilds from the existing `orig/GALE01` extraction. The package is
+`ps3/build/ppu/game/melee.pkg`. Set `JOBS=4` to change the number of parallel compile jobs (default: CPU count, max 8).
+
+The package title on the PS3 is **Super Smash Bros: Melee ACE**, and `ps3/ICON0.PNG` is the ACE BUILD logo.
+
+**ACE build note:** this port compiles the vanilla 1.02 code. It has no m-ex code loader, so the extra ACE
+characters (Sonic, Tails, etc.), their character-select slots, alt-costume L-loads and m-ex menus do not work.
+The 26 standard characters build and play, and they read the ACE-patched `.dat` files from the disc image.
+For the PS3, copy the ISO into `/dev_hdd0/game/MELE00001/USRDIR/games/` (or copy the extracted `orig/GALE01`
+folder, which now holds `sys/boot.bin` and `sys/fst.bin` for folder mode).
+
+### Release build with GitHub Actions
+
+`.github/workflows/build-release.yml` builds `melee.pkg` on GitHub and puts it on the Releases page.
+It needs a link to your own ISO (clean or ACE-patched 1.02). Save the link as a repository secret or
+variable named `MELEE_ISO_URL` (Settings → Secrets and variables → Actions), or type it in the `iso_url`
+field when you start the workflow. Google Drive share links and direct links both work.
+
+1. Put `.github/workflows/build-release.yml` on the `main` branch and turn on Actions for the repo.
+2. Go to **Actions → Build melee.pkg release → Run workflow**. Set a tag (default `ace-1.0`) and run it.
+3. When it ends, open **Releases** and download `melee.pkg`.
+
+Pushing a tag that starts with `v` (for example `v1.0`) also starts the build.
+The runner has no game data; it downloads the ISO from your link for the build only.
 
 ### With Docker
 

@@ -204,7 +204,7 @@ $(BUILD)/spu/rb_spu.elf: $(RB_SPU_SRCS) $(ROOT)/ps3/net/rb_shared.h $(ROOT)/ps3/
 
 # Melee as an EBOOT (ppu toolchain): the game, the SDK libraries the port builds, the port, the SPU program and
 # the native .dat readers over the schema from tools/datgen. Game and schema objects get -mminimal-toc.
-GAME_TITLE := Super Smash Bros: Melee
+GAME_TITLE := Super Smash Bros: Melee ACE
 GAME_DIR := $(BUILD)/game
 DOL := $(ROOT)/orig/GALE01/sys/main.dol
 DAT_SCHEMA := ps3/build/datgen/schema
