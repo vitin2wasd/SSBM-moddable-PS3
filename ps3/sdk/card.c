@@ -16,7 +16,7 @@
 #include "../os/udplog.h"
 
 #ifndef PS3_CARD_DIR
-#define PS3_CARD_DIR "/dev_hdd0/game/MELE00001/USRDIR/card"
+#define PS3_CARD_DIR "/dev_hdd0/game/MACE00001/USRDIR/card"
 #endif
 
 #define SECTOR 8192

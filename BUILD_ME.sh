@@ -1,5 +1,5 @@
 #!/bin/sh
-# BUILD_ME.sh: turn this repository into a playable PS3 package (ps3/build/ppu/game/melee.pkg).
+# BUILD_ME.sh: turn this repository into a playable PS3 package (ps3/build/ppu/game/MACE00001.pkg).
 #
 # Usage: sh BUILD_ME.sh [path/to/Melee.iso]
 #   With an ISO: extracts it to orig/GALE01, makes the .dat schema, and builds the package.
@@ -11,7 +11,7 @@ set -eu
 ROOT="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
 cd "$ROOT"
 
-PKG="ps3/build/ppu/game/melee.pkg"
+PKG="ps3/build/ppu/game/MACE00001.pkg"
 MD5_CLEAN="0e63d4223b01d9aba596259dc155a174"
 MD5_ACE="072f3f07cfaa1602960be31e68d7e800"
 
@@ -133,5 +133,5 @@ sh ps3/build.sh "-j$JOBS" game
 
 [ -f "$PKG" ] || die "the build ended, but $PKG was not made. Look at the messages above."
 say "done: $ROOT/$PKG"
-say "copy melee.pkg to the PS3 and install it with the Package Manager."
-say "copy the disc image (or the orig/GALE01 folder) to /dev_hdd0/game/MELE00001/USRDIR/games/ on the PS3."
+say "copy MACE00001.pkg to the PS3 and install it with the Package Manager."
+say "copy the disc image (or the orig/GALE01 folder) to /dev_hdd0/game/MACE00001/USRDIR/games/ on the PS3."

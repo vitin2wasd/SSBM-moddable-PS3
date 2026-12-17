@@ -4,7 +4,7 @@
 # _NET_DELAY, _PAD1/2.
 cd "$(dirname "$0")/.." || exit 1
 ROOT="$(cd .. && pwd -W 2>/dev/null || pwd)"
-ISO_DIR="${MELEE_ISO_DIR:-E:/Users/Matteo/Desktop/Emulatori/PS3/dev_hdd0/game/MELE00001/USRDIR}"
+ISO_DIR="${MELEE_ISO_DIR:-E:/Users/Matteo/Desktop/Emulatori/PS3/dev_hdd0/game/MACE00001/USRDIR}"
 OUT="${MELEE_HOST_NET_OUT:-build/hostnet}"
 mkdir -p "$OUT"
 

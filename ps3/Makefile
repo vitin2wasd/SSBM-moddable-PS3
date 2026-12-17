@@ -148,7 +148,7 @@ $(BUILD)/prog_test: $(PROG_TEST_SRCS) $(wildcard $(ROOT)/ps3/gx/*.h $(ROOT)/ps3/
 
 # The GX test EBOOT (ppu toolchain): the GX test frame on the RSX. The title ID is the placeholder of ps3/dvd.
 EBOOT_TITLE := Melee GX test
-EBOOT_APPID := MELE00001
+EBOOT_APPID := MACE00001
 EBOOT_CONTENTID := UP0001-$(EBOOT_APPID)_00-0000000000000000
 EBOOT_DIR := $(BUILD)/gxeboot
 GX_EBOOT_SRCS := ps3/gx_eboot.c ps3/tests/gx_scene_run.c ps3/tests/gx_scene.c ps3/tests/gx_stubs.c \
@@ -319,7 +319,7 @@ $(call GAME_OBJ,ps3/os/udplog_cell.c): $(GAME_DIR)/debug_flags.txt
 
 -include $(GAME_OBJS:.o=.d)
 
-game: $(GAME_DIR)/melee.pkg
+game: $(GAME_DIR)/MACE00001.pkg
 $(GAME_DIR)/melee.elf: $(GAME_OBJS) melee.ld rollback_data.ld rollback_bss.ld
 	$(CC) $(ARCH) -T melee.ld $(GAME_WRAP) -Wl,--no-multi-toc -Wl,--gc-sections -Wl,-Map,$(GAME_DIR)/melee.map \
 	    $(EXTRA_LDFLAGS) $(GAME_OBJS) $(GAME_LIBS) -o $@
@@ -327,7 +327,7 @@ $(GAME_DIR)/melee.elf: $(GAME_OBJS) melee.ld rollback_data.ld rollback_bss.ld
 	@$(PREFIX)readelf -SW $@ | grep -E ' \.(got|toc|text|rodata|data|bss) '
 	@$(PREFIX)readelf -lW $@ | grep LOAD
 
-$(GAME_DIR)/melee.pkg: $(GAME_DIR)/melee.elf $(ROOT)/ps3/ICON0.PNG
+$(GAME_DIR)/MACE00001.pkg: $(GAME_DIR)/melee.elf $(ROOT)/ps3/ICON0.PNG
 	$(PREFIX)strip $< -o $(GAME_DIR)/melee.strip.elf
 	sprxlinker $(GAME_DIR)/melee.strip.elf
 	fself $(GAME_DIR)/melee.strip.elf $(GAME_DIR)/EBOOT.BIN

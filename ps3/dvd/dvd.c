@@ -20,7 +20,7 @@
 
 #ifndef PS3_APP_DIR
 // Placeholder until the package sets the title ID.
-#define PS3_APP_DIR "/dev_hdd0/game/MELE00001/USRDIR"
+#define PS3_APP_DIR "/dev_hdd0/game/MACE00001/USRDIR"
 #endif
 
 #define DISC_MAGIC 0xC2339F3D

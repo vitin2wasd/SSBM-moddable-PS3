@@ -17,7 +17,7 @@
 #include "../gx/backend.h"
 
 #ifndef PS3_OPTIONS_PATH
-#define PS3_OPTIONS_PATH "/dev_hdd0/game/MELE00001/USRDIR/options.txt"
+#define PS3_OPTIONS_PATH "/dev_hdd0/game/MACE00001/USRDIR/options.txt"
 #endif
 
 // The rows are a multiple of 16 pixels (64 bytes), as the RSX's linear textures want.

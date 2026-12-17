@@ -1,5 +1,5 @@
 @echo off
-rem BUILD_ME.bat: drag a Melee 1.02 (GALE01, US) ISO onto this file to build melee.pkg.
+rem BUILD_ME.bat: drag a Melee 1.02 (GALE01, US) ISO onto this file to build MACE00001.pkg.
 rem The ISO can be clean or ACE-patched (m-ex). Double-click to rebuild with the
 rem existing orig\GALE01 extraction. Needs Docker Desktop and Git for Windows (Git Bash).
 setlocal
@@ -33,6 +33,6 @@ if errorlevel 1 (
     exit /b 1
 )
 echo.
-echo Done. Install ps3\build\ppu\game\melee.pkg with the PS3 Package Manager.
-echo Copy the disc image or the orig\GALE01 folder to /dev_hdd0/game/MELE00001/USRDIR/games/.
+echo Done. Install ps3\build\ppu\game\MACE00001.pkg with the PS3 Package Manager.
+echo Copy the disc image or the orig\GALE01 folder to /dev_hdd0/game/MACE00001/USRDIR/games/.
 pause

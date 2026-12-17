@@ -1,4 +1,4 @@
-name: Build melee.pkg release
+name: Build MACE00001.pkg release
 
 # Makes ps3/build/ppu/game/melee.pkg and a source zip (with BUILD_ME.bat) and attaches both to a GitHub Release.
 # Needs a link to your own US Melee 1.02 ISO (clean or ACE-patched).
@@ -49,12 +49,12 @@ jobs:
           - Extra ACE characters (Sonic, Tails, ...), L-loads and m-ex menus do not work: this port has no m-ex code loader.
 
           Files:
-          - `melee.pkg`: install this on the PS3.
+          - `MACE00001.pkg`: install this on the PS3.
           - `Melee-ACE-PS3-BUILD_ME.zip`: full source with `BUILD_ME.bat`. Unzip it, install Docker Desktop, Git for Windows and Python 3, then drag your Melee 1.02 ISO onto `BUILD_ME.bat` to build `melee.pkg` on your PC.
 
           Install:
           1. Copy `melee.pkg` to the PS3 and install it with the Package Manager. Needs CFW or HEN.
-          2. Copy your Melee 1.02 ISO (clean or ACE-patched) to `/dev_hdd0/game/MELE00001/USRDIR/games/` or to `/dev_usbXXX/games/`.
+          2. Copy your Melee 1.02 ISO (clean or ACE-patched) to `/dev_hdd0/game/MACE00001/USRDIR/games/` or to `/dev_usbXXX/games/`.
           3. Start **Super Smash Bros: Melee ACE** from the Game column.
 
           The package has no game data.
@@ -62,6 +62,7 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --title "Melee ACE PS3 $TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           gh release upload "$TAG" "$RUNNER_TEMP/Melee-ACE-PS3-BUILD_ME.zip" --clobber
 
       - name: Remove other releases
@@ -141,10 +142,11 @@ jobs:
             done
             exit "$STATUS"
           fi
-          ls -l ps3/build/ppu/game/melee.pkg
+          ls -l ps3/build/ppu/game/MACE00001.pkg
 
       - name: Upload melee.pkg
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload ace-latest ps3/build/ppu/game/melee.pkg --clobber
+          gh release delete-asset ace-latest melee.pkg --yes || true
+          gh release upload ace-latest ps3/build/ppu/game/MACE00001.pkg --clobber

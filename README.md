@@ -6,8 +6,8 @@ It is built with the open-source [PSL1GHT](https://github.com/ps3dev/PSL1GHT) SD
 
 ## Install and set up
 
-1. Install `melee.pkg` with the Package Manager on the XMB.
-2. Copy your disc image (rename it `Melee` to `/dev_hdd0/game/MELE00001/USRDIR/games/` or to `/dev_usbXXX/games/` on a USB drive.
+1. Install `MACE00001.pkg` with the Package Manager on the XMB.
+2. Copy your disc image (rename it `Melee` to `/dev_hdd0/game/MACE00001/USRDIR/games/` or to `/dev_usbXXX/games/` on a USB drive.
    Subfolders are fine.
 3. Start **Super Smash Bros: Melee ACE** from the Game column.
 
@@ -17,10 +17,10 @@ Supported disc formats: `.iso`, `.gcm`, `.ciso`, or an extracted disc folder (`s
 
 | Path | Content |
 |---|---|
-| `/dev_hdd0/game/MELE00001/USRDIR/games/` | Disc images. |
-| `/dev_hdd0/game/MELE00001/USRDIR/options.txt` | Settings from the PS3 menu. |
-| `/dev_hdd0/game/MELE00001/USRDIR/disc.txt` | Optional. A game ID or a path to choose the disc. Without it, the first `GALE01` revision 2 disc is used. |
-| `/dev_hdd0/game/MELE00001/USRDIR/card/` | Memory card saves, as GCI files. |
+| `/dev_hdd0/game/MACE00001/USRDIR/games/` | Disc images. |
+| `/dev_hdd0/game/MACE00001/USRDIR/options.txt` | Settings from the PS3 menu. |
+| `/dev_hdd0/game/MACE00001/USRDIR/disc.txt` | Optional. A game ID or a path to choose the disc. Without it, the first `GALE01` revision 2 disc is used. |
+| `/dev_hdd0/game/MACE00001/USRDIR/card/` | Memory card saves, as GCI files. |
 
 ## Controls
 
@@ -79,7 +79,7 @@ The joiner needs no setup.
 
 ## Compiling
 
-The build makes `ps3/build/ppu/game/melee.pkg`. The maintainer builds in Docker with `ppu-gcc` 7.2.0.
+The build makes `ps3/build/ppu/game/MACE00001.pkg`. The maintainer builds in Docker with `ppu-gcc` 7.2.0.
 
 ### Quick build: BUILD_ME
 
@@ -92,30 +92,30 @@ sh BUILD_ME.sh /path/to/Melee.iso
 On Windows 10/11, drag your Melee 1.02 ISO onto `BUILD_ME.bat` (needs Docker Desktop, Git for Windows and Python 3).
 The ISO can be clean or ACE-patched (m-ex). The script checks the ISO checksum and reports which one it found.
 Without an ISO, `sh BUILD_ME.sh` rebuilds from the existing `orig/GALE01` extraction. The package is
-`ps3/build/ppu/game/melee.pkg`. Set `JOBS=4` to change the number of parallel compile jobs (default: CPU count, max 8).
+`ps3/build/ppu/game/MACE00001.pkg`. Set `JOBS=4` to change the number of parallel compile jobs (default: CPU count, max 8).
 
 The package title on the PS3 is **Super Smash Bros: Melee ACE**, and `ps3/ICON0.PNG` is the ACE BUILD logo.
 
 **ACE build note:** this port compiles the vanilla 1.02 code. It has no m-ex code loader, so the extra ACE
 characters (Sonic, Tails, etc.), their character-select slots, alt-costume L-loads and m-ex menus do not work.
 The 26 standard characters build and play, and they read the ACE-patched `.dat` files from the disc image.
-For the PS3, copy the ISO into `/dev_hdd0/game/MELE00001/USRDIR/games/` (or copy the extracted `orig/GALE01`
+For the PS3, copy the ISO into `/dev_hdd0/game/MACE00001/USRDIR/games/` (or copy the extracted `orig/GALE01`
 folder, which now holds `sys/boot.bin` and `sys/fst.bin` for folder mode).
 
 ### Release build with GitHub Actions
 
-`.github/workflows/build-release.yml` builds `melee.pkg` on GitHub and puts it on the Releases page.
+`.github/workflows/build-release.yml` builds `MACE00001.pkg` on GitHub and puts it on the Releases page.
 It needs a link to your own ISO (clean or ACE-patched 1.02). Save the link as a repository secret or
 variable named `MELEE_ISO_URL` (Settings → Secrets and variables → Actions), or type it in the `iso_url`
 field when you start the workflow. Google Drive share links and direct links both work.
 
 1. Put `.github/workflows/build-release.yml` on the `main` branch and turn on Actions for the repo.
-2. Push to `main`, or go to **Actions → Build melee.pkg release → Run workflow** and run it.
-3. When it ends, open **Releases** and download `melee.pkg` or `Melee-ACE-PS3-BUILD_ME.zip`.
+2. Push to `main`, or go to **Actions → Build MACE00001.pkg release → Run workflow** and run it.
+3. When it ends, open **Releases** and download `MACE00001.pkg` or `Melee-ACE-PS3-BUILD_ME.zip`.
 
-The workflow updates one release, `ace-latest`, with `melee.pkg` and the source zip. It deletes all other
+The workflow updates one release, `ace-latest`, with `MACE00001.pkg` and the source zip. It deletes all other
 releases and their tags. The zip holds the full source and `BUILD_ME.bat`. Unzip it and drag your ISO onto
-`BUILD_ME.bat` to build `melee.pkg` on your Windows PC. The workflow uploads the zip first, so it is on the
+`BUILD_ME.bat` to build `MACE00001.pkg` on your Windows PC. The workflow uploads the zip first, so it is on the
 release even if the ISO step fails.
 If `MELEE_ISO_URL` is not set, `ace-latest` gets only the source zip.
 The runner has no game data; it downloads the ISO from your link for the build only.
@@ -156,7 +156,7 @@ On Windows, run the scripts from Git Bash with Docker Desktop.
 
 | Command | Result |
 |---|---|
-| `./ps3/build.sh game` | `ps3/build/ppu/game/melee.pkg` |
+| `./ps3/build.sh game` | `ps3/build/ppu/game/MACE00001.pkg` |
 | `./ps3/build.sh clean` | Deletes `ps3/build/ppu/` |
 
 Port code lives in `ps3/`. Game and SDK sources change only under `TARGET_PC` or `TARGET_PS3`, so the matching
