@@ -319,6 +319,8 @@ $(call GAME_OBJ,ps3/os/udplog_cell.c): $(GAME_DIR)/debug_flags.txt
 
 -include $(GAME_OBJS:.o=.d)
 
+MOD_FILES := $(shell find $(ROOT)/ps3/mods -type f 2>/dev/null)
+
 game: $(GAME_DIR)/MACE00001.pkg
 $(GAME_DIR)/melee.elf: $(GAME_OBJS) melee.ld rollback_data.ld rollback_bss.ld
 	$(CC) $(ARCH) -T melee.ld $(GAME_WRAP) -Wl,--no-multi-toc -Wl,--gc-sections -Wl,-Map,$(GAME_DIR)/melee.map \
@@ -327,11 +329,14 @@ $(GAME_DIR)/melee.elf: $(GAME_OBJS) melee.ld rollback_data.ld rollback_bss.ld
 	@$(PREFIX)readelf -SW $@ | grep -E ' \.(got|toc|text|rodata|data|bss) '
 	@$(PREFIX)readelf -lW $@ | grep LOAD
 
-$(GAME_DIR)/MACE00001.pkg: $(GAME_DIR)/melee.elf $(ROOT)/ps3/ICON0.PNG
+$(GAME_DIR)/MACE00001.pkg: $(GAME_DIR)/melee.elf $(ROOT)/ps3/ICON0.PNG $(MOD_FILES)
 	$(PREFIX)strip $< -o $(GAME_DIR)/melee.strip.elf
 	sprxlinker $(GAME_DIR)/melee.strip.elf
 	fself $(GAME_DIR)/melee.strip.elf $(GAME_DIR)/EBOOT.BIN
 	@mkdir -p $(GAME_DIR)/pkg/USRDIR/games
+	@rm -rf $(GAME_DIR)/pkg/USRDIR/mods
+	@mkdir -p $(GAME_DIR)/pkg/USRDIR/mods
+	@cp -R $(ROOT)/ps3/mods/. $(GAME_DIR)/pkg/USRDIR/mods/
 	cp $(ROOT)/ps3/ICON0.PNG $(GAME_DIR)/pkg/ICON0.PNG
 	make_self_npdrm $(GAME_DIR)/melee.strip.elf $(GAME_DIR)/pkg/USRDIR/EBOOT.BIN $(EBOOT_CONTENTID) > /dev/null
 	sfo --title "$(GAME_TITLE)" --appid "$(EBOOT_APPID)" -f $(PS3DEV)/bin/sfo.xml $(GAME_DIR)/pkg/PARAM.SFO

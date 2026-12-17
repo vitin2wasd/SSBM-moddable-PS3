@@ -46,6 +46,7 @@ jobs:
           - Custom PS3 name and icon (ACE BUILD logo).
           - Compiles the vanilla 1.02 code. The 26 standard characters work.
           - ACE-patched `.dat` files are read from your ISO on the PS3.
+          - Mario uses the SM64 Mario model, animations, sounds, effects and endings from `USRDIR/mods` instead of the ISO.
           - Extra ACE characters (Sonic, Tails, ...), L-loads and m-ex menus do not work: this port has no m-ex code loader.
 
           Files:

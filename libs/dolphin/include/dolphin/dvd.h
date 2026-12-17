@@ -37,6 +37,7 @@ struct DVDFileInfo {
     /*0x30*/ u32 startAddr;
     /*0x34*/ u32 length;
     /*0x38*/ DVDCallback callback;
+    /*0x3C*/ BOOL mod_override;
 };
 
 typedef struct {
