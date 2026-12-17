@@ -331,7 +331,7 @@ $(GAME_DIR)/MACE00001.pkg: $(GAME_DIR)/melee.elf $(ROOT)/ps3/ICON0.PNG
 	$(PREFIX)strip $< -o $(GAME_DIR)/melee.strip.elf
 	sprxlinker $(GAME_DIR)/melee.strip.elf
 	fself $(GAME_DIR)/melee.strip.elf $(GAME_DIR)/EBOOT.BIN
-	@mkdir -p $(GAME_DIR)/pkg/USRDIR
+	@mkdir -p $(GAME_DIR)/pkg/USRDIR/games
 	cp $(ROOT)/ps3/ICON0.PNG $(GAME_DIR)/pkg/ICON0.PNG
 	make_self_npdrm $(GAME_DIR)/melee.strip.elf $(GAME_DIR)/pkg/USRDIR/EBOOT.BIN $(EBOOT_CONTENTID) > /dev/null
 	sfo --title "$(GAME_TITLE)" --appid "$(EBOOT_APPID)" -f $(PS3DEV)/bin/sfo.xml $(GAME_DIR)/pkg/PARAM.SFO

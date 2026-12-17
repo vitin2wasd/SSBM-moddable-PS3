@@ -244,7 +244,7 @@ static void draw(void)
 
     fill(0, 0, IMG_W, IMG_H, COLOR_BORDER);
     fill(2, 2, IMG_W - 4, IMG_H - 4, COLOR_PANEL);
-    text((IMG_W - 11 * CELL_W) / 2, MARGIN, "PS3 OPTIONS", COLOR_TITLE);
+    text((IMG_W - 11 * CELL_W) / 2, MARGIN, "CONFIG MENU", COLOR_TITLE);
     for (c = 0; c < 4; c++) {
         port[1] = (char) ('1' + c);
         text(MARGIN + LABEL_W + c * COL_W + 4, MARGIN + 4 * LINE_H, port, COLOR_DIM);

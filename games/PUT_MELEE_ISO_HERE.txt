@@ -1,0 +1,2 @@
+Put your Melee 1.02 ISO (or the orig/GALE01 folder) in this games folder.
+On the PS3, the same folder is /dev_hdd0/game/MACE00001/USRDIR/games/.
