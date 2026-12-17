@@ -8,10 +8,6 @@ name: Build melee.pkg release
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag, for example ace-1.0"
-        required: true
-        default: "ace-1.0"
       iso_url:
         description: "Link to the ISO (leave empty to use MELEE_ISO_URL)"
         required: false
@@ -19,8 +15,6 @@ on:
   push:
     branches:
       - main
-    tags:
-      - "v*"
 
 permissions:
   contents: write
@@ -44,7 +38,7 @@ jobs:
       - name: Publish the release and the source zip
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'ace-latest' }}
+          TAG: ace-latest
         run: |
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
           Super Smash Bros: Melee ACE for the PS3.
@@ -69,6 +63,17 @@ jobs:
             gh release create "$TAG" --title "Melee ACE PS3 $TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi
           gh release upload "$TAG" "$RUNNER_TEMP/Melee-ACE-PS3-BUILD_ME.zip" --clobber
+
+      - name: Remove other releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | while IFS= read -r TAG; do
+            if [ -n "$TAG" ] && [ "$TAG" != "ace-latest" ]; then
+              echo "Deleting release $TAG"
+              gh release delete "$TAG" --yes --cleanup-tag
+            fi
+          done
 
       - name: Free disk space
         run: |
@@ -141,6 +146,5 @@ jobs:
       - name: Upload melee.pkg
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'ace-latest' }}
         run: |
-          gh release upload "$TAG" ps3/build/ppu/game/melee.pkg --clobber
+          gh release upload ace-latest ps3/build/ppu/game/melee.pkg --clobber

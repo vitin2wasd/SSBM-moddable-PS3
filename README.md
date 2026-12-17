@@ -110,14 +110,14 @@ variable named `MELEE_ISO_URL` (Settings → Secrets and variables → Actions),
 field when you start the workflow. Google Drive share links and direct links both work.
 
 1. Put `.github/workflows/build-release.yml` on the `main` branch and turn on Actions for the repo.
-2. Go to **Actions → Build melee.pkg release → Run workflow**. Set a tag (default `ace-1.0`) and run it.
+2. Push to `main`, or go to **Actions → Build melee.pkg release → Run workflow** and run it.
 3. When it ends, open **Releases** and download `melee.pkg` or `Melee-ACE-PS3-BUILD_ME.zip`.
 
-The zip holds the full source and `BUILD_ME.bat`. Unzip it and drag your ISO onto `BUILD_ME.bat` to build
-`melee.pkg` on your Windows PC. The workflow uploads the zip first, so it is on the release even if the ISO step fails.
-
-Pushing a tag that starts with `v` (for example `v1.0`) also starts the build. A push to `main` updates a
-release tagged `ace-latest` with the source zip (and with `melee.pkg` if `MELEE_ISO_URL` is set).
+The workflow updates one release, `ace-latest`, with `melee.pkg` and the source zip. It deletes all other
+releases and their tags. The zip holds the full source and `BUILD_ME.bat`. Unzip it and drag your ISO onto
+`BUILD_ME.bat` to build `melee.pkg` on your Windows PC. The workflow uploads the zip first, so it is on the
+release even if the ISO step fails.
+If `MELEE_ISO_URL` is not set, `ace-latest` gets only the source zip.
 The runner has no game data; it downloads the ISO from your link for the build only.
 
 ### With Docker
