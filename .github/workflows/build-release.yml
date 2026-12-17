@@ -50,10 +50,10 @@ jobs:
 
           Files:
           - `MACE00001.pkg`: install this on the PS3.
-          - `Melee-ACE-PS3-BUILD_ME.zip`: full source with `BUILD_ME.bat`. Unzip it, install Docker Desktop, Git for Windows and Python 3, then drag your Melee 1.02 ISO onto `BUILD_ME.bat` to build `melee.pkg` on your PC.
+          - `Melee-ACE-PS3-BUILD_ME.zip`: full source with `BUILD_ME.bat`. Unzip it, install Docker Desktop, Git for Windows and Python 3, then drag your Melee 1.02 ISO onto `BUILD_ME.bat` to build `MACE00001.pkg` on your PC.
 
           Install:
-          1. Copy `melee.pkg` to the PS3 and install it with the Package Manager. Needs CFW or HEN.
+          1. Copy `MACE00001.pkg` to the PS3 and install it with the Package Manager. Needs CFW or HEN.
           2. Copy your Melee 1.02 ISO (clean or ACE-patched) to `/dev_hdd0/game/MACE00001/USRDIR/games/` or to `/dev_usbXXX/games/`.
           3. Start **Super Smash Bros: Melee ACE** from the Game column.
 
