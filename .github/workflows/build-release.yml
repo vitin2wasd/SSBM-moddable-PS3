@@ -53,6 +53,8 @@ jobs:
           Files:
           - `MACE00001.pkg`: install this on the PS3.
           - `Melee-ACE-PS3-BUILD_ME.zip`: full source with `BUILD_ME.bat`. Unzip it, install Docker Desktop, Git for Windows and Python 3, then drag your Melee 1.02 ISO onto `BUILD_ME.bat` to build `MACE00001.pkg` on your PC.
+          - `GoldenSigma_PS3.zip`: Golden Sigma Mario skin with CSP and icon. Unzip to `USRDIR/mods/`.
+          - `SuperSaiyanMario_PS3.zip`: Super Saiyan Mario moveset and skin with CSPs. Unzip to `USRDIR/mods/`.
 
           Install:
           1. Copy `MACE00001.pkg` to the PS3 and install it with the Package Manager. Needs CFW or HEN.
@@ -66,6 +68,7 @@ jobs:
           fi
           gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           gh release upload "$TAG" "$RUNNER_TEMP/Melee-ACE-PS3-BUILD_ME.zip" --clobber
+          gh release upload "$TAG" GoldenSigma_PS3.zip SuperSaiyanMario_PS3.zip --clobber
 
       - name: Remove other releases
         env:

@@ -268,6 +268,188 @@ static Override* find_virtual(const char* vpath)
     return NULL;
 }
 
+// Reads a mod file whole. The caller frees it.
+static u8* read_override(Override* ov, u32* size)
+{
+    FILE* f = fopen(ov->path, "rb");
+    u8* data;
+
+    if (f == NULL) {
+        return NULL;
+    }
+    data = malloc(ov->size);
+    if (data == NULL || fread(data, 1, ov->size, f) != ov->size) {
+        free(data);
+        data = NULL;
+    } else {
+        *size = ov->size;
+    }
+    fclose(f);
+    return data;
+}
+
+// Finds the virtual mod file /<archive>.patch, also inside a mod subfolder.
+static Override* find_patch(const char* filename)
+{
+    const char* base = strrchr(filename, '/');
+    char suffix[PATH_SIZE];
+    size_t len;
+    u32 i;
+
+    base = base != NULL ? base + 1 : filename;
+    if (snprintf(suffix, sizeof(suffix), "/%s.patch", base) >= (int) sizeof(suffix)) {
+        return NULL;
+    }
+    len = strlen(suffix);
+    for (i = 0; i < overrides.count; i++) {
+        const char* name = overrides.files[i].name;
+        size_t n = strlen(name);
+
+        if (overrides.files[i].entry == 0 && n >= len && strcasecmp(name + n - len, suffix) == 0) {
+            return &overrides.files[i];
+        }
+    }
+    return NULL;
+}
+
+static bool data_has(const u8* p, u32 data_size, u32 at, u32 n)
+{
+    return at <= data_size && n <= data_size - at;
+}
+
+// Finds the palette color data in an HSD archive for the image data at data-relative `image`.
+// The texture animation tables hold pairs of image and palette pointers (see the archive's
+// ImageDesc and TlutDesc). Returns the file offset of the palette colors, or 0.
+static u32 find_palette(const u8* file, size_t file_size, u32 image_file_offset)
+{
+    u32 data_size, nreloc, target, i;
+    const u8* block;
+    const u8* reloc;
+
+    if (file_size < 0x20 || image_file_offset < 0x20) {
+        return 0;
+    }
+    data_size = be32(file + 4);
+    nreloc = be32(file + 8);
+    target = image_file_offset - 0x20;
+    if (data_size > file_size - 0x20 || nreloc > (file_size - 0x20 - data_size) / 4) {
+        return 0;
+    }
+    block = file + 0x20;
+    reloc = file + 0x20 + data_size;
+    for (i = 0; i < nreloc; i++) {
+        u32 pointer = be32(reloc + i * 4);
+        u32 images, palettes, count, j;
+
+        if (pointer < 0xC || !data_has(block, data_size, pointer, 12)) {
+            continue;
+        }
+        // pointer is &HSD_TexAnim.imagetbl; the fields before it are the animation header.
+        images = be32(block + pointer);
+        palettes = be32(block + pointer + 4);
+        count = (u32) (block[pointer + 8] << 8 | block[pointer + 9]);
+        if (count < 20 || count > 400 || count != (u32) (block[pointer + 10] << 8 | block[pointer + 11])) {
+            continue;
+        }
+        if (!data_has(block, data_size, images, count * 4) ||
+            !data_has(block, data_size, palettes, count * 4)) {
+            continue;
+        }
+        for (j = 0; j < count; j++) {
+            u32 desc = be32(block + images + j * 4);
+            u32 tlut = be32(block + palettes + j * 4);
+            u32 pixels, colors;
+            u16 width, height;
+
+            if (!data_has(block, data_size, desc, 0x18) || !data_has(block, data_size, tlut, 0xE)) {
+                continue;
+            }
+            pixels = be32(block + desc);
+            if (pixels != target) {
+                continue;
+            }
+            width = (u16) (block[desc + 4] << 8 | block[desc + 5]);
+            height = (u16) (block[desc + 6] << 8 | block[desc + 7]);
+            // TlutDesc: data pointer, format (0 IA8, 1 RGB565, 2 RGB5A3), name, entries.
+            if (width == 0 || height == 0 || be32(block + tlut + 4) > 2) {
+                continue;
+            }
+            colors = be32(block + tlut);
+            if (colors >= data_size) {
+                return 0;
+            }
+            return colors + 0x20;
+        }
+    }
+    return 0;
+}
+
+// Patch file: "MTP2", big-endian u32 count, then count records of:
+// kind(1), image offset, image length, fallback palette offset, image bytes,
+// palette length, palette bytes. kind 1 is an indexed texture image with its palette.
+bool ps3_dvd_apply_patch(const char* filename, void* image, size_t size)
+{
+    Override* ov = find_patch(filename);
+    u8* patch;
+    u32 patch_size = 0, count, at, i;
+    bool ok = true;
+    u8* data = image;
+
+    if (ov == NULL) {
+        return false;
+    }
+    patch = read_override(ov, &patch_size);
+    if (patch == NULL || patch_size < 8 || memcmp(patch, "MTP2", 4) != 0) {
+        free(patch);
+        OSReport("dvd: patch %s is invalid\n", ov->name);
+        return false;
+    }
+    count = be32(patch + 4);
+    at = 8;
+    for (i = 0; i < count && ok; i++) {
+        u32 offset, length, fallback, palette_at, palette_length;
+        u32 palette_offset;
+
+        if (at + 17 > patch_size || patch[at] != 1) {
+            ok = false;
+            break;
+        }
+        offset = be32(patch + at + 1);
+        length = be32(patch + at + 5);
+        fallback = be32(patch + at + 9);
+        at += 13;
+        if (at + length + 4 > patch_size || offset > size || length > size - offset) {
+            ok = false;
+            break;
+        }
+        palette_length = be32(patch + at + length);
+        palette_at = at + length + 4;
+        if (palette_at + palette_length > patch_size || palette_length > size) {
+            ok = false;
+            break;
+        }
+        palette_offset = find_palette(data, size, offset);
+        if (palette_offset == 0) {
+            palette_offset = fallback;
+        }
+        if (palette_offset == 0 || palette_offset > size || palette_length > size - palette_offset) {
+            OSReport("dvd: patch %s: no palette for 0x%x\n", ov->name, offset);
+            ok = false;
+            break;
+        }
+        memcpy(data + offset, patch + at, length);
+        memcpy(data + palette_offset, patch + palette_at, palette_length);
+        at = palette_at + palette_length;
+    }
+    free(patch);
+    if (ok) {
+        OSReport("dvd: patch %s: %u texture(s) applied\n", ov->name, count);
+    } else {
+        OSReport("dvd: patch %s is invalid\n", ov->name);
+    }
+    return ok;
+}
+
 static void add_override(const char* full, const char* rel)
 {
     char vpath[PATH_SIZE];

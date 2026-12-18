@@ -55,12 +55,19 @@ void(lbArchive_LoadSections)(HSD_Archive* archive, void* symbol, ...)
     va_end(symbols);
 }
 
+#ifdef TARGET_PS3
+bool ps3_dvd_apply_patch(const char* filename, void* data, size_t size);
+#endif
+
 static inline void readArchive(const char* filename, void* data,
                                HSD_Archive* archive)
 {
     size_t length;
 
     lbFile_8001668C(filename, data, &length);
+#ifdef TARGET_PS3
+    ps3_dvd_apply_patch(filename, data, length);
+#endif
     lbArchive_InitializeDAT(archive, data, length);
 }
 

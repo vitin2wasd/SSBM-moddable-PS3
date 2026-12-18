@@ -2,6 +2,7 @@
 #define PS3_DVD_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 // Disc for the SDK's DVD functions: a .iso/.gcm/.ciso image, or an extracted disc folder that holds
 // sys/boot.bin, sys/fst.bin and files/.
@@ -17,5 +18,9 @@ void ps3_dvd_dispatch(void);
 
 // Called after each finished read, so the OS layer can wake the thread that dispatches.
 void ps3_dvd_set_notify(void (*notify)(void));
+
+// Applies a mod's <archive>.patch file (a list of byte writes) to a file image in memory.
+// Returns true when a patch was found and applied.
+bool ps3_dvd_apply_patch(const char* filename, void* data, size_t size);
 
 #endif

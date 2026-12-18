@@ -33,12 +33,31 @@ USRDIR/mods/MyMoveset/PlMr.dat              -> /PlMr.dat
 USRDIR/mods/MyMoveset/audio/us/mario.ssm    -> /audio/us/mario.ssm
 USRDIR/mods/MySkin/PlMrGr.dat               -> /PlMrGr.dat
 USRDIR/mods/MySkin/MnSlMap.usd              -> /MnSlMap.usd
+USRDIR/mods/MySkin/MnSlChr.usd.patch        -> patch for /MnSlChr.usd
 ```
 
 Any disc file works: character data (moveset or skin), soundbanks (`.ssm`), sound scripts (`.sem`) and
 image archives (`.usd`, `.dat`, `.thp`, `.mth`). A mod can also add a file that the disc does not have;
 the game can open it by path. Mods on a USB drive load after the internal mods, so they win when two mods
 change the same file. Mods with files directly in `USRDIR/mods/` also work.
+
+### Portraits and icons
+
+Portraits (CSPs) and CSS icons live in `MnSlChr.usd`. A mod can change them with an
+`MnSlChr.usd.patch` file in its folder. The port applies the patch in memory when it loads
+`MnSlChr.usd`; the disc file is not changed.
+
+To make a patch from DAT Texture Wizard PNG files (for example `MnSlChr.usd_0x316A40_9.png`),
+put them in the mod folder and run:
+
+```sh
+python3 ps3/tools/texpatch.py USRDIR/mods/MySkin
+```
+
+The tool writes `<archive>.patch` in that folder. It needs only Python 3. Type 9 (C8) and
+type 8 (C4) images are supported. The patch stores the new image and its RGB5A3 palette.
+The port finds the palette location in the loaded archive. Do not put the original PNG files
+in the mod folder; the port does not read them.
 Scripts that need m-ex code, such as custom-code `scripts.sem` files, do not run: the port has no m-ex code loader.
 
 ## Controls
