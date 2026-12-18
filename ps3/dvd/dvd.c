@@ -33,22 +33,26 @@
 #define MAX_SCAN_DEPTH 3
 #define MAX_FST_DEPTH 32
 #define PATH_SIZE 512
-#define MAX_OVERRIDES 128
-#define MAX_OVERRIDE_DEPTH 4
+#define MAX_OVERRIDE_DEPTH 8
+#define MAX_USB 8
 #define OVERRIDE_DIR PS3_APP_DIR "/mods"
 
 static s32 path_to_entry(const char* path);
 
 typedef struct Override {
+    // Disc entry, or 0 for a file that the disc does not have.
     u32 entry;
     u32 size;
+    char name[PATH_SIZE];
     char path[PATH_SIZE];
 } Override;
 
-// Files in PS3_APP_DIR/mods replace the disc entries with the same path.
+// Files in the mod folders replace the disc files with the same path.
+// A mod can have its own subfolder: mods/SM64Mario/PlMr.dat replaces /PlMr.dat.
 static struct {
     u32 count;
-    Override files[MAX_OVERRIDES];
+    u32 capacity;
+    Override* files;
 } overrides;
 
 _Static_assert(sizeof(DVDDiskID) == 0x20, "DVDDiskID is the first 32 bytes of the disc header");
@@ -242,6 +246,25 @@ static Override* find_override(u32 entry)
             return &overrides.files[i];
         }
     }
+    // A file that the disc does not have uses disc.entries + its index.
+    if (entry >= disc.entries) {
+        i = entry - disc.entries;
+        if (i < overrides.count && overrides.files[i].entry == 0) {
+            return &overrides.files[i];
+        }
+    }
+    return NULL;
+}
+
+static Override* find_virtual(const char* vpath)
+{
+    u32 i;
+
+    for (i = 0; i < overrides.count; i++) {
+        if (overrides.files[i].entry == 0 && strcasecmp(overrides.files[i].name, vpath) == 0) {
+            return &overrides.files[i];
+        }
+    }
     return NULL;
 }
 
@@ -260,27 +283,67 @@ static void add_override(const char* full, const char* rel)
         return;
     }
     entry = path_to_entry(vpath);
-    if (entry <= 0) {
-        OSReport("dvd: mod file /%s is not on the disc; ignored\n", rel);
+    if (entry > 0 && entry_is_dir((u32) entry)) {
         return;
     }
-    for (i = 0; i < overrides.count; i++) {
-        if (overrides.files[i].entry == (u32) entry) {
-            ov = &overrides.files[i];
-            break;
+    // A mod folder can have the same name as a disc folder. If the full path is not a
+    // disc file, try the path without its first folder.
+    if (entry < 0) {
+        char* slash = strchr(vpath + 1, '/');
+        if (slash != NULL) {
+            s32 dropped = path_to_entry(slash);
+            if (dropped > 0 && !entry_is_dir((u32) dropped)) {
+                entry = dropped;
+                snprintf(vpath, sizeof(vpath), "%s", slash);
+            }
+        }
+    }
+    if (entry < 0) {
+        entry = 0;
+        ov = find_virtual(vpath);
+    }
+    if (ov == NULL && entry > 0) {
+        for (i = 0; i < overrides.count; i++) {
+            if (overrides.files[i].entry == (u32) entry) {
+                ov = &overrides.files[i];
+                break;
+            }
         }
     }
     if (ov == NULL) {
-        if (overrides.count == MAX_OVERRIDES) {
-            OSReport("dvd: too many mod files; /%s ignored\n", rel);
-            return;
+        Override* grown;
+        u32 capacity;
+
+        if (overrides.count == overrides.capacity) {
+            capacity = overrides.capacity == 0 ? 64 : overrides.capacity * 2;
+            grown = realloc(overrides.files, capacity * sizeof(Override));
+            if (grown == NULL) {
+                OSReport("dvd: no memory for mod /%s; ignored\n", rel);
+                return;
+            }
+            overrides.files = grown;
+            overrides.capacity = capacity;
         }
         ov = &overrides.files[overrides.count++];
-        ov->entry = (u32) entry;
+        memset(ov, 0, sizeof(*ov));
+        ov->entry = entry > 0 ? (u32) entry : 0;
+        snprintf(ov->name, sizeof(ov->name), "%s", vpath);
     }
     ov->size = (u32) st.st_size;
     snprintf(ov->path, sizeof(ov->path), "%s", full);
-    OSReport("dvd: mod /%s replaces the disc file\n", rel);
+    OSReport("dvd: mod /%s %s\n", rel, entry > 0 ? "replaces the disc file" : "adds a new file");
+}
+
+static bool disc_dir(const char* rel)
+{
+    char vpath[PATH_SIZE];
+    s32 entry;
+
+    if (snprintf(vpath, sizeof(vpath), "/%s", rel) >= (int) sizeof(vpath)) {
+        return false;
+    }
+    entry = path_to_entry(vpath);
+    return entry > 0 && entry_is_dir((u32) entry);
 }
 
 static void scan_overrides(const char* dir, const char* rel, int depth)
@@ -306,7 +369,8 @@ static void scan_overrides(const char* dir, const char* rel, int depth)
         }
         if (S_ISDIR(st.st_mode)) {
             if (depth < MAX_OVERRIDE_DEPTH) {
-                scan_overrides(full, child, depth + 1);
+                // At the mods folder, a folder that is not a disc folder is a mod's own name.
+                scan_overrides(full, depth == 0 && !disc_dir(child) ? "" : child, depth + 1);
             }
         } else if (S_ISREG(st.st_mode)) {
             add_override(full, child);
@@ -317,10 +381,17 @@ static void scan_overrides(const char* dir, const char* rel, int depth)
 
 static void load_overrides(void)
 {
+    char usb[PATH_SIZE];
+    int i;
+
     overrides.count = 0;
     scan_overrides(OVERRIDE_DIR, "", 0);
+    for (i = 0; i < MAX_USB; i++) {
+        snprintf(usb, sizeof(usb), "/dev_usb%03d/mods", i);
+        scan_overrides(usb, "", 0);
+    }
     if (overrides.count != 0) {
-        OSReport("dvd: %u file(s) come from %s\n", overrides.count, OVERRIDE_DIR);
+        OSReport("dvd: %u file(s) come from mod folders\n", overrides.count);
     }
 }
 
@@ -358,7 +429,8 @@ static void unmount(void)
     free(disc.fst);
     free(disc.parent);
     memset(&disc, 0, sizeof(disc));
-    overrides.count = 0;
+    free(overrides.files);
+    memset(&overrides, 0, sizeof(overrides));
 }
 
 static bool open_image(const char* path, u8* header)
@@ -693,7 +765,7 @@ static bool read_file(DVDFileInfo* file, void* addr, s32 length, s32 offset)
         ps_mutex_lock(&io_lock);
         if (file->mod_override) {
             Override* ov = find_override(file->startAddr);
-            ok = ov != NULL && local_read(ov->entry, ov->path, (u32) offset, addr, (u32) length);
+            ok = ov != NULL && local_read(file->startAddr, ov->path, (u32) offset, addr, (u32) length);
         } else if (disc.source == SRC_FOLDER) {
             ok = folder_read(file->startAddr, (u32) offset, addr, (u32) length);
         } else {
@@ -801,11 +873,33 @@ static s32 path_to_entry(const char* path)
     return (s32) cur;
 }
 
+// An entry number for a mod file that the disc does not have.
+static s32 virtual_entry(const char* path)
+{
+    char vpath[PATH_SIZE];
+    u32 i;
+
+    if (snprintf(vpath, sizeof(vpath), "%s%s", path[0] == '/' ? "" : "/", path) >=
+        (int) sizeof(vpath))
+    {
+        return -1;
+    }
+    for (i = 0; i < overrides.count; i++) {
+        if (overrides.files[i].entry == 0 && strcasecmp(overrides.files[i].name, vpath) == 0) {
+            return (s32) (disc.entries + i);
+        }
+    }
+    return -1;
+}
+
 // Each path in the log, as a trail of what the game loads (step 3 diagnostics).
 s32 DVDConvertPathToEntrynum(const char* path)
 {
     s32 entry = path_to_entry(path);
 
+    if (entry < 0) {
+        entry = virtual_entry(path);
+    }
     OSReport("dvd: %s -> %d\n", path, entry);
     return entry;
 }
@@ -814,9 +908,10 @@ BOOL DVDFastOpen(s32 entrynum, DVDFileInfo* fileInfo)
 {
     Override* ov;
 
-    if (disc.source == SRC_NONE || entrynum <= 0 || (u32) entrynum >= disc.entries ||
-        entry_is_dir((u32) entrynum))
-    {
+    if (disc.source == SRC_NONE || entrynum <= 0) {
+        return FALSE;
+    }
+    if ((u32) entrynum < disc.entries && entry_is_dir((u32) entrynum)) {
         return FALSE;
     }
     ov = find_override((u32) entrynum);
@@ -825,12 +920,14 @@ BOOL DVDFastOpen(s32 entrynum, DVDFileInfo* fileInfo)
         fileInfo->startAddr = (u32) entrynum;
         fileInfo->length = ov->size;
         fileInfo->mod_override = TRUE;
-    } else {
+    } else if ((u32) entrynum < disc.entries) {
         // A folder has no disc offsets, so startAddr holds the entry there.
         fileInfo->startAddr =
             disc.source == SRC_FOLDER ? (u32) entrynum : entry_offset((u32) entrynum);
         fileInfo->length = entry_size((u32) entrynum);
         fileInfo->mod_override = FALSE;
+    } else {
+        return FALSE;
     }
     fileInfo->callback = NULL;
     fileInfo->cb.state = DVD_STATE_END;

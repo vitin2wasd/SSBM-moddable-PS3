@@ -11,7 +11,7 @@ It is built with the open-source [PSL1GHT](https://github.com/ps3dev/PSL1GHT) SD
    Subfolders are fine.
 3. Start **Super Smash Bros: Melee ACE** from the Game column.
 
-**Melee-PS3 does not include any game data except the SM64 Mario mod in `USRDIR/mods`.** You need your own disc of the US version, `GALE01` revision 2 (1.02). The files in `mods` replace Mario's files from the ISO.
+**Melee-PS3 does not include any game data except the SM64 Mario mod in `USRDIR/mods/SM64Mario`.** You need your own disc of the US version, `GALE01` revision 2 (1.02). The files in a mod folder replace disc files with the same path.
 
 Supported disc formats: `.iso`, `.gcm`, `.ciso`, or an extracted disc folder (`sys/` and `files/`).
 
@@ -19,9 +19,27 @@ Supported disc formats: `.iso`, `.gcm`, `.ciso`, or an extracted disc folder (`s
 |---|---|
 | `/dev_hdd0/game/MACE00001/USRDIR/games/` | Disc images. |
 | `/dev_hdd0/game/MACE00001/USRDIR/options.txt` | Settings from the PS3 menu. |
-| `/dev_hdd0/game/MACE00001/USRDIR/mods/` | Files that replace disc files with the same path, like SM64 Mario. |
+| `/dev_hdd0/game/MACE00001/USRDIR/mods/` | Mod folders. Each folder mirrors the disc root, like `SM64Mario`. |
 | `/dev_hdd0/game/MACE00001/USRDIR/disc.txt` | Optional. A game ID or a path to choose the disc. Without it, the first `GALE01` revision 2 disc is used. |
 | `/dev_hdd0/game/MACE00001/USRDIR/card/` | Memory card saves, as GCI files. |
+
+## Mods
+
+Put each mod in its own folder in `/dev_hdd0/game/MACE00001/USRDIR/mods/` or in `/dev_usbXXX/mods/`.
+The folder mirrors the disc root:
+
+```
+USRDIR/mods/SM64Mario/PlMr.dat              -> /PlMr.dat
+USRDIR/mods/SM64Mario/audio/us/mario.ssm    -> /audio/us/mario.ssm
+USRDIR/mods/MySkin/PlMrGr.dat               -> /PlMrGr.dat
+USRDIR/mods/MySkin/MnSlMap.usd              -> /MnSlMap.usd
+```
+
+Any disc file works: character data (moveset or skin), soundbanks (`.ssm`), sound scripts (`.sem`) and
+image archives (`.usd`, `.dat`, `.thp`, `.mth`). A mod can also add a file that the disc does not have;
+the game can open it by path. Mods on a USB drive load after the built-in mods, so they win when two mods
+change the same file. Mods with files directly in `USRDIR/mods/` also work.
+Scripts that need m-ex code, such as custom-code `scripts.sem` files, do not run: the port has no m-ex code loader.
 
 ## Controls
 
