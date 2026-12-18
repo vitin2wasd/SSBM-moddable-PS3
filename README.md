@@ -183,4 +183,5 @@ Melee-PS3 is an AI-assisted project. The port itself was tested on real PS3 hard
 - [doldecomp/melee](https://github.com/doldecomp/melee) and its contributors: the decompilation this port is built on.
 - [PSL1GHT](https://github.com/ps3dev/PSL1GHT) / [ps3toolchain](https://github.com/ps3dev/ps3toolchain): PS3
   homebrew toolchain and runtime library.
+- [Melee shitter](https://ssbmnucleus.net/post/17639/ai-sm64-mario): the original SM64 MOVESET (mostly a test)
 - [Dolphin](https://github.com/dolphin-emu/dolphin): the AX HLE that the SPU audio follows.
