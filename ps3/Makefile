@@ -336,7 +336,7 @@ $(GAME_DIR)/MACE00001.pkg: $(GAME_DIR)/melee.elf $(ROOT)/ps3/ICON0.PNG $(MOD_FIL
 	@mkdir -p $(GAME_DIR)/pkg/USRDIR/games
 	@rm -rf $(GAME_DIR)/pkg/USRDIR/mods
 	@mkdir -p $(GAME_DIR)/pkg/USRDIR/mods
-	@cp -R $(ROOT)/ps3/mods/. $(GAME_DIR)/pkg/USRDIR/mods/
+	@if [ -d $(ROOT)/ps3/mods ]; then cp -R $(ROOT)/ps3/mods/. $(GAME_DIR)/pkg/USRDIR/mods/; fi
 	cp $(ROOT)/ps3/ICON0.PNG $(GAME_DIR)/pkg/ICON0.PNG
 	make_self_npdrm $(GAME_DIR)/melee.strip.elf $(GAME_DIR)/pkg/USRDIR/EBOOT.BIN $(EBOOT_CONTENTID) > /dev/null
 	sfo --title "$(GAME_TITLE)" --appid "$(EBOOT_APPID)" -f $(PS3DEV)/bin/sfo.xml $(GAME_DIR)/pkg/PARAM.SFO

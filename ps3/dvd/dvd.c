@@ -48,7 +48,7 @@ typedef struct Override {
 } Override;
 
 // Files in the mod folders replace the disc files with the same path.
-// A mod can have its own subfolder: mods/SM64Mario/PlMr.dat replaces /PlMr.dat.
+// A mod can have its own subfolder: mods/MyMoveset/PlMr.dat replaces /PlMr.dat.
 static struct {
     u32 count;
     u32 capacity;
