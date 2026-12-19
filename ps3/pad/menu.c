@@ -14,6 +14,7 @@
 #include <ps3_options.h>
 #include <sysdolphin/baselib/hsd_3915.h>
 
+#include "../dvd/dvd.h"
 #include "../gx/backend.h"
 
 #ifndef PS3_OPTIONS_PATH
@@ -48,6 +49,12 @@ static volatile bool open, in_match;
 // UNLOCK ALL asked on the pad thread; the game thread runs it (ps3_menu_frame).
 static volatile bool unlock_pending;
 static volatile int row, col;
+// The first content line shown when the list is longer than the menu.
+static int scroll;
+static const int row_lines[ROWS] = { 2, 3, 5, 6, 7, 8, 10, 11 };
+#define VIEW_TOP_LINE 2
+#define VIEW_BOTTOM_LINE 12
+#define MODS_LINE 12
 // NETPLAY: hosting or joining chosen with left and right; the host code being entered, and its digit under the cursor.
 static volatile bool join_chosen, entering;
 static volatile int digit;
@@ -115,6 +122,41 @@ static void save(void)
     save_flags(f, "dpad_swap", ps3_options.dpad_swap);
     fprintf(f, "netplay_delay=%d\n", ps3_options.netplay_delay);
     fclose(f);
+}
+
+static int total_rows(void)
+{
+    return ROWS + (int) ps3_dvd_mods_count();
+}
+
+static int row_line(int r)
+{
+    return r < ROWS ? row_lines[r] : MODS_LINE + 1 + (r - ROWS);
+}
+
+static int line_y(int line)
+{
+    return MARGIN + (line - scroll) * LINE_H;
+}
+
+static bool line_visible(int line)
+{
+    int y = line_y(line);
+
+    return y >= MARGIN + VIEW_TOP_LINE * LINE_H && y + 14 <= MARGIN + 13 * LINE_H;
+}
+
+// Keeps the selected line inside the view and moves the view as needed.
+static void keep_visible(int line)
+{
+    if (line < VIEW_TOP_LINE + scroll) {
+        scroll = line - VIEW_TOP_LINE;
+    } else if (line > VIEW_BOTTOM_LINE + scroll) {
+        scroll = line - VIEW_BOTTOM_LINE;
+    }
+    if (scroll < 0) {
+        scroll = 0;
+    }
 }
 
 static void fill(int x, int y, int w, int h, u32 argb)
@@ -234,24 +276,48 @@ static void unlock_all(void)
     gm_801741FC();
 }
 
+static void fit_label(char* out, size_t size, const char* s)
+{
+    size_t max = LABEL_W / CELL_W;
+    size_t len = strlen(s);
+
+    if (max > size - 1) {
+        max = size - 1;
+    }
+    if (len <= max) {
+        memcpy(out, s, len + 1);
+        return;
+    }
+    if (max > 2) {
+        memcpy(out, s, max - 2);
+        memcpy(out + max - 2, "..", 3);
+    } else {
+        memcpy(out, s, max);
+        out[max] = '\0';
+    }
+}
+
 static void draw(void)
 {
     static const char* const labels[ROWS] = { "WIDESCREEN", "UNLOCK ALL", "TAP JUMP", "C-STICK", "C-STICK 1P",
                                               "D-PAD SWAP", "INPUT DELAY", "NETPLAY" };
-    static const int lines[ROWS] = { 2, 3, 5, 6, 7, 8, 10, 11 };
     char port[3] = "P1", v[12];
-    int r, c;
+    int r, c, y, mods_n = (int) ps3_dvd_mods_count();
 
     fill(0, 0, IMG_W, IMG_H, COLOR_BORDER);
     fill(2, 2, IMG_W - 4, IMG_H - 4, COLOR_PANEL);
     text((IMG_W - 11 * CELL_W) / 2, MARGIN, "CONFIG MENU", COLOR_TITLE);
-    for (c = 0; c < 4; c++) {
-        port[1] = (char) ('1' + c);
-        text(MARGIN + LABEL_W + c * COL_W + 4, MARGIN + 4 * LINE_H, port, COLOR_DIM);
+    if (line_visible(4)) {
+        for (c = 0; c < 4; c++) {
+            port[1] = (char) ('1' + c);
+            text(MARGIN + LABEL_W + c * COL_W + 4, line_y(4), port, COLOR_DIM);
+        }
     }
     for (r = 0; r < ROWS; r++) {
-        int y = MARGIN + lines[r] * LINE_H;
-
+        y = line_y(row_lines[r]);
+        if (!line_visible(row_lines[r])) {
+            continue;
+        }
         text(MARGIN, y, labels[r], COLOR_TEXT);
         if (r == ROW_NETPLAY) {
             draw_netplay(MARGIN + LABEL_W, y);
@@ -285,7 +351,38 @@ static void draw(void)
             text(x + 4, y, s, COLOR_TEXT);
         }
     }
-    text(MARGIN, MARGIN + 13 * LINE_H, entering ? "UP/DOWN DIGIT   A JOIN   B BACK" : "A CHANGE   B CLOSE",
+    if (line_visible(MODS_LINE)) {
+        text(MARGIN, line_y(MODS_LINE), "MODS", COLOR_TITLE);
+    }
+    if (mods_n == 0) {
+        if (line_visible(MODS_LINE + 1)) {
+            text(MARGIN, line_y(MODS_LINE + 1), "(NONE)", COLOR_DIM);
+        }
+    } else {
+        for (r = 0; r < mods_n; r++) {
+            int line = MODS_LINE + 1 + r;
+            char name[256], label[20];
+            bool on = false;
+            int x;
+
+            if (line > VIEW_BOTTOM_LINE + scroll) {
+                break;
+            }
+            if (!line_visible(line) || !ps3_dvd_mods_get((u32) r, name, sizeof(name), &on)) {
+                continue;
+            }
+            y = line_y(line);
+            fit_label(label, sizeof(label), name);
+            text(MARGIN, y, label, COLOR_TEXT);
+            x = MARGIN + LABEL_W;
+            if (ROWS + r == row) {
+                fill(x, y - 2, COL_W - 4, LINE_H, COLOR_CURSOR);
+            }
+            text(x + 4, y, on ? "ON" : "OFF", COLOR_TEXT);
+        }
+    }
+    text(MARGIN, MARGIN + 13 * LINE_H,
+         entering ? "UP/DOWN DIGIT   A JOIN   B BACK" : "A CHANGE  B CLOSE  TRIANGLE REFRESH",
          COLOR_DIM);
 }
 
@@ -392,16 +489,49 @@ static void netplay(void)
     }
 }
 
+static void toggle_mod_row(int index)
+{
+    char name[256];
+    bool on;
+
+    if (ps3_dvd_mods_get((u32) index, name, sizeof(name), &on)) {
+        ps3_dvd_mods_set((u32) index, !on);
+    }
+}
+
+static void refresh_mods(void)
+{
+    int total;
+
+    ps3_dvd_mods_refresh();
+    total = total_rows();
+    if (row >= total) {
+        row = total - 1;
+    }
+    if (row < 0) {
+        row = 0;
+    }
+    keep_visible(row_line(row));
+}
+
 static void navigate(u16 down, u8 dir)
 {
+    int total = total_rows();
+
     if (entering) {
         enter_code(down, dir);
+    } else if (down & PAD_BUTTON_Y) {
+        refresh_mods();
     } else if (dir & DIR_UP) {
-        row = (row + ROWS - 1) % ROWS;
+        row = (row + total - 1) % total;
+        keep_visible(row_line(row));
     } else if (dir & DIR_DOWN) {
-        row = (row + 1) % ROWS;
+        row = (row + 1) % total;
+        keep_visible(row_line(row));
     } else if (dir & (DIR_LEFT | DIR_RIGHT)) {
-        if (row == ROW_WIDESCREEN || row == ROW_CSTICK_1P || row == ROW_DELAY) {
+        if (row >= ROWS) {
+            toggle_mod_row(row - ROWS);
+        } else if (row == ROW_WIDESCREEN || row == ROW_CSTICK_1P || row == ROW_DELAY) {
             toggle((dir & DIR_LEFT) ? -1 : 1);
         } else if (row == ROW_NETPLAY) {
             join_chosen = !join_chosen;
@@ -409,7 +539,9 @@ static void navigate(u16 down, u8 dir)
             col = (col + ((dir & DIR_LEFT) ? 3 : 1)) % 4;
         }
     } else if (down & PAD_BUTTON_A) {
-        if (row == ROW_NETPLAY) {
+        if (row >= ROWS) {
+            toggle_mod_row(row - ROWS);
+        } else if (row == ROW_NETPLAY) {
             netplay();
         } else if (row == ROW_UNLOCK) {
             unlock_pending = true;
@@ -483,6 +615,7 @@ void ps3_menu_pad(PADStatus status[PAD_MAX_CONTROLLERS], bool select)
         }
         open = true;
         row = col = 0;
+        scroll = 0;
         serial++;
     } else if (select || (down & PAD_BUTTON_START) || ((down & PAD_BUTTON_B) && !entering)) {
         close_menu();

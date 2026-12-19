@@ -36,6 +36,7 @@
 #define MAX_OVERRIDE_DEPTH 8
 #define MAX_USB 8
 #define OVERRIDE_DIR PS3_APP_DIR "/mods"
+#define MODS_FILE PS3_APP_DIR "/mods.txt"
 
 static s32 path_to_entry(const char* path);
 
@@ -54,6 +55,19 @@ static struct {
     u32 capacity;
     Override* files;
 } overrides;
+
+// One folder in the mods root is one mod. Its state is kept by folder name.
+typedef struct Mod {
+    char name[PATH_SIZE];
+    bool enabled;
+    bool present;
+} Mod;
+
+static struct {
+    u32 count;
+    u32 capacity;
+    Mod* items;
+} mods;
 
 _Static_assert(sizeof(DVDDiskID) == 0x20, "DVDDiskID is the first 32 bytes of the disc header");
 
@@ -389,19 +403,25 @@ static u32 find_palette(const u8* file, size_t file_size, u32 image_file_offset)
 // palette length, palette bytes. kind 1 is an indexed texture image with its palette.
 bool ps3_dvd_apply_patch(const char* filename, void* image, size_t size)
 {
-    Override* ov = find_patch(filename);
+    Override* ov;
+    char patch_name[PATH_SIZE];
     u8* patch;
     u32 patch_size = 0, count, at, i;
     bool ok = true;
     u8* data = image;
 
+    ps_mutex_lock(&io_lock);
+    ov = find_patch(filename);
     if (ov == NULL) {
+        ps_mutex_unlock(&io_lock);
         return false;
     }
+    snprintf(patch_name, sizeof(patch_name), "%s", ov->name);
     patch = read_override(ov, &patch_size);
+    ps_mutex_unlock(&io_lock);
     if (patch == NULL || patch_size < 8 || memcmp(patch, "MTP2", 4) != 0) {
         free(patch);
-        OSReport("dvd: patch %s is invalid\n", ov->name);
+        OSReport("dvd: patch %s is invalid\n", patch_name);
         return false;
     }
     count = be32(patch + 4);
@@ -433,7 +453,7 @@ bool ps3_dvd_apply_patch(const char* filename, void* image, size_t size)
             palette_offset = fallback;
         }
         if (palette_offset == 0 || palette_offset > size || palette_length > size - palette_offset) {
-            OSReport("dvd: patch %s: no palette for 0x%x\n", ov->name, offset);
+            OSReport("dvd: patch %s: no palette for 0x%x\n", patch_name, offset);
             ok = false;
             break;
         }
@@ -443,9 +463,9 @@ bool ps3_dvd_apply_patch(const char* filename, void* image, size_t size)
     }
     free(patch);
     if (ok) {
-        OSReport("dvd: patch %s: %u texture(s) applied\n", ov->name, count);
+        OSReport("dvd: patch %s: %u texture(s) applied\n", patch_name, count);
     } else {
-        OSReport("dvd: patch %s is invalid\n", ov->name);
+        OSReport("dvd: patch %s is invalid\n", patch_name);
     }
     return ok;
 }
@@ -528,6 +548,184 @@ static bool disc_dir(const char* rel)
     return entry > 0 && entry_is_dir((u32) entry);
 }
 
+static void clear_mods(void)
+{
+    free(mods.items);
+    mods.items = NULL;
+    mods.count = 0;
+    mods.capacity = 0;
+}
+
+static Mod* append_mod(void)
+{
+    Mod* m;
+
+    if (mods.count == mods.capacity) {
+        u32 capacity = mods.capacity == 0 ? 16 : mods.capacity * 2;
+        Mod* grown = realloc(mods.items, capacity * sizeof(Mod));
+
+        if (grown == NULL) {
+            return NULL;
+        }
+        mods.items = grown;
+        mods.capacity = capacity;
+    }
+    m = &mods.items[mods.count++];
+    memset(m, 0, sizeof(*m));
+    return m;
+}
+
+static Mod* find_mod(const char* name)
+{
+    u32 i;
+
+    for (i = 0; i < mods.count; i++) {
+        if (strcmp(mods.items[i].name, name) == 0) {
+            return &mods.items[i];
+        }
+    }
+    return NULL;
+}
+
+static bool mod_enabled(const char* name)
+{
+    Mod* m = find_mod(name);
+
+    return m != NULL && m->enabled;
+}
+
+// Reads name=0 or name=1 lines. A missing file starts with no mods.
+static void load_mod_states(void)
+{
+    FILE* f;
+    char line[PATH_SIZE + 32];
+
+    clear_mods();
+    f = fopen(MODS_FILE, "r");
+    if (f == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        char* eq;
+        Mod* m;
+
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] == '\0' || line[0] == '#') {
+            continue;
+        }
+        eq = strrchr(line, '=');
+        if (eq == NULL || eq == line || (eq[1] != '0' && eq[1] != '1')) {
+            continue;
+        }
+        *eq = '\0';
+        m = find_mod(line);
+        if (m == NULL) {
+            if (strlen(line) >= PATH_SIZE) {
+                continue;
+            }
+            m = append_mod();
+            if (m == NULL) {
+                continue;
+            }
+            memcpy(m->name, line, strlen(line) + 1);
+        }
+        m->enabled = eq[1] == '1';
+    }
+    fclose(f);
+}
+
+static void add_mod_folder(const char* name)
+{
+    Mod* m = find_mod(name);
+
+    if (m == NULL) {
+        if (strlen(name) >= PATH_SIZE) {
+            return;
+        }
+        m = append_mod();
+        if (m == NULL) {
+            return;
+        }
+        snprintf(m->name, sizeof(m->name), "%s", name);
+        m->enabled = false;
+        OSReport("mods: new mod %s (off)\n", name);
+    }
+    m->present = true;
+}
+
+static void scan_mod_folders(const char* dir)
+{
+    DIR* d = opendir(dir);
+    struct dirent* e;
+
+    if (d == NULL) {
+        return;
+    }
+    while ((e = readdir(d)) != NULL) {
+        char full[PATH_SIZE];
+        struct stat st;
+
+        if (e->d_name[0] == '.' ||
+            snprintf(full, sizeof(full), "%s/%s", dir, e->d_name) >= (int) sizeof(full) ||
+            stat(full, &st) != 0 || !S_ISDIR(st.st_mode) || disc_dir(e->d_name)) {
+            continue;
+        }
+        add_mod_folder(e->d_name);
+    }
+    closedir(d);
+}
+
+static int mod_cmp(const void* a, const void* b)
+{
+    return strcmp(((const Mod*) a)->name, ((const Mod*) b)->name);
+}
+
+static void keep_present_mods(void)
+{
+    u32 i, n = 0;
+
+    for (i = 0; i < mods.count; i++) {
+        if (mods.items[i].present) {
+            mods.items[n++] = mods.items[i];
+        }
+    }
+    mods.count = n;
+    if (n > 1) {
+        qsort(mods.items, n, sizeof(Mod), mod_cmp);
+    }
+}
+
+static void save_mod_states(void)
+{
+    FILE* f = fopen(MODS_FILE, "w");
+    u32 i;
+
+    if (f == NULL) {
+        OSReport("mods: cannot write %s\n", MODS_FILE);
+        return;
+    }
+    for (i = 0; i < mods.count; i++) {
+        fprintf(f, "%s=%c\n", mods.items[i].name, mods.items[i].enabled ? '1' : '0');
+    }
+    fclose(f);
+}
+
+static void refresh_mod_list(void)
+{
+    char usb[PATH_SIZE];
+    int i;
+
+    load_mod_states();
+    scan_mod_folders(OVERRIDE_DIR);
+    for (i = 0; i < MAX_USB; i++) {
+        snprintf(usb, sizeof(usb), "/dev_usb%03d/mods", i);
+        scan_mod_folders(usb);
+    }
+    keep_present_mods();
+    save_mod_states();
+    OSReport("mods: %u mod(s) found\n", mods.count);
+}
+
 static void scan_overrides(const char* dir, const char* rel, int depth)
 {
     DIR* d = opendir(dir);
@@ -550,9 +748,17 @@ static void scan_overrides(const char* dir, const char* rel, int depth)
             continue;
         }
         if (S_ISDIR(st.st_mode)) {
-            if (depth < MAX_OVERRIDE_DEPTH) {
-                // At the mods folder, a folder that is not a disc folder is a mod's own name.
-                scan_overrides(full, depth == 0 && !disc_dir(child) ? "" : child, depth + 1);
+            if (depth == 0) {
+                if (disc_dir(e->d_name)) {
+                    if (depth < MAX_OVERRIDE_DEPTH) {
+                        scan_overrides(full, child, depth + 1);
+                    }
+                } else if (mod_enabled(e->d_name)) {
+                    // The mod folder name is not part of the disc path.
+                    scan_overrides(full, "", depth + 1);
+                }
+            } else if (depth < MAX_OVERRIDE_DEPTH) {
+                scan_overrides(full, child, depth + 1);
             }
         } else if (S_ISREG(st.st_mode)) {
             add_override(full, child);
@@ -561,11 +767,17 @@ static void scan_overrides(const char* dir, const char* rel, int depth)
     closedir(d);
 }
 
-static void load_overrides(void)
+static void build_overrides(void)
 {
     char usb[PATH_SIZE];
     int i;
 
+    // A toggle can change the path of an entry, so drop the cached open file.
+    if (disc.open_file != NULL) {
+        fclose(disc.open_file);
+        disc.open_file = NULL;
+    }
+    disc.open_entry = 0;
     overrides.count = 0;
     scan_overrides(OVERRIDE_DIR, "", 0);
     for (i = 0; i < MAX_USB; i++) {
@@ -575,6 +787,59 @@ static void load_overrides(void)
     if (overrides.count != 0) {
         OSReport("dvd: %u file(s) come from mod folders\n", overrides.count);
     }
+}
+
+static void load_overrides(void)
+{
+    refresh_mod_list();
+    build_overrides();
+}
+
+u32 ps3_dvd_mods_count(void)
+{
+    u32 count;
+
+    ps_mutex_lock(&io_lock);
+    count = mods.count;
+    ps_mutex_unlock(&io_lock);
+    return count;
+}
+
+bool ps3_dvd_mods_get(u32 index, char* name, size_t size, bool* enabled)
+{
+    bool ok = false;
+
+    ps_mutex_lock(&io_lock);
+    if (index < mods.count) {
+        if (name != NULL && size != 0) {
+            snprintf(name, size, "%s", mods.items[index].name);
+        }
+        if (enabled != NULL) {
+            *enabled = mods.items[index].enabled;
+        }
+        ok = true;
+    }
+    ps_mutex_unlock(&io_lock);
+    return ok;
+}
+
+void ps3_dvd_mods_set(u32 index, bool enabled)
+{
+    ps_mutex_lock(&io_lock);
+    if (index < mods.count && mods.items[index].enabled != enabled) {
+        mods.items[index].enabled = enabled;
+        save_mod_states();
+        build_overrides();
+        OSReport("mods: %s is %s\n", mods.items[index].name, enabled ? "ON" : "OFF");
+    }
+    ps_mutex_unlock(&io_lock);
+}
+
+void ps3_dvd_mods_refresh(void)
+{
+    ps_mutex_lock(&io_lock);
+    load_overrides();
+    ps_mutex_unlock(&io_lock);
 }
 
 static u8* read_whole(const char* path, u32* size)
@@ -1077,11 +1342,14 @@ static s32 virtual_entry(const char* path)
 // Each path in the log, as a trail of what the game loads (step 3 diagnostics).
 s32 DVDConvertPathToEntrynum(const char* path)
 {
-    s32 entry = path_to_entry(path);
+    s32 entry;
 
+    ps_mutex_lock(&io_lock);
+    entry = path_to_entry(path);
     if (entry < 0) {
         entry = virtual_entry(path);
     }
+    ps_mutex_unlock(&io_lock);
     OSReport("dvd: %s -> %d\n", path, entry);
     return entry;
 }
@@ -1089,11 +1357,14 @@ s32 DVDConvertPathToEntrynum(const char* path)
 BOOL DVDFastOpen(s32 entrynum, DVDFileInfo* fileInfo)
 {
     Override* ov;
+    BOOL ok = TRUE;
 
     if (disc.source == SRC_NONE || entrynum <= 0) {
         return FALSE;
     }
+    ps_mutex_lock(&io_lock);
     if ((u32) entrynum < disc.entries && entry_is_dir((u32) entrynum)) {
+        ps_mutex_unlock(&io_lock);
         return FALSE;
     }
     ov = find_override((u32) entrynum);
@@ -1109,6 +1380,10 @@ BOOL DVDFastOpen(s32 entrynum, DVDFileInfo* fileInfo)
         fileInfo->length = entry_size((u32) entrynum);
         fileInfo->mod_override = FALSE;
     } else {
+        ok = FALSE;
+    }
+    ps_mutex_unlock(&io_lock);
+    if (!ok) {
         return FALSE;
     }
     fileInfo->callback = NULL;

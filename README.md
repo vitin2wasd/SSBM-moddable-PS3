@@ -19,6 +19,7 @@ Supported disc formats: `.iso`, `.gcm`, `.ciso`, or an extracted disc folder (`s
 |---|---|
 | `/dev_hdd0/game/MACE00001/USRDIR/games/` | Disc images. |
 | `/dev_hdd0/game/MACE00001/USRDIR/options.txt` | Settings from the PS3 menu. |
+| `/dev_hdd0/game/MACE00001/USRDIR/mods.txt` | Mod on/off states, by folder name. |
 | `/dev_hdd0/game/MACE00001/USRDIR/mods/` | Mod folders. Each folder mirrors the disc root. |
 | `/dev_hdd0/game/MACE00001/USRDIR/disc.txt` | Optional. A game ID or a path to choose the disc. Without it, the first `GALE01` revision 2 disc is used. |
 | `/dev_hdd0/game/MACE00001/USRDIR/card/` | Memory card saves, as GCI files. |
@@ -40,6 +41,21 @@ Any disc file works: character data (moveset or skin), soundbanks (`.ssm`), soun
 image archives (`.usd`, `.dat`, `.thp`, `.mth`). A mod can also add a file that the disc does not have;
 the game can open it by path. Mods on a USB drive load after the internal mods, so they win when two mods
 change the same file. Mods with files directly in `USRDIR/mods/` also work.
+
+Each folder in a mods folder is one mod. The PS3 menu has a **MODS** section to turn mods on and off
+without a game reboot. Turn a mod on or off with **A** or left/right. Press **Triangle** (or **Y** on a
+GameCube controller) to find new mod folders again. A new mod starts **OFF**. Removed folders drop off
+the list.
+
+The state is saved in `USRDIR/mods.txt`, one line for each folder name:
+
+```
+GoldenSigma=1
+SuperSaiyanMario=0
+```
+
+`1` is on and `0` is off. A mod that is not in the file starts off. The new state applies when the game
+next opens a file from that mod. Files the game already loaded stay the same until they load again.
 
 ### Portraits and icons
 
@@ -86,7 +102,9 @@ connected.
 ## PS3 menu
 
 Press **Select** on a DualShock 3, or hold **Z** and press **D-pad Up** on the GameCube controller. The menu opens only
-outside matches. **B**, **Start** or **Select** close it. Settings are saved to `options.txt`.
+outside matches. **B**, **Start** or **Select** close it. Settings are saved to `options.txt`; mod states are saved
+to `mods.txt`. Use **Up/Down** to scroll through the list. **Triangle** (or **Y** on a GameCube controller) refreshes
+the mod list.
 
 | Option | Effect |
 |---|---|
@@ -98,6 +116,7 @@ outside matches. **B**, **Start** or **Select** close it. Settings are saved to 
 | D-Pad Swap | The D-pad acts as the control stick. Doesn't work on GameCube controllers. |
 | Input Delay | Netplay input delay, 0-7 frames. Default 2. |
 | Netplay | Host or join an online match. |
+| Mods | Turn each mod folder ON or OFF. Triangle refreshes the list. |
 
 ## Netplay
 

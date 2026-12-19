@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 // Disc for the SDK's DVD functions: a .iso/.gcm/.ciso image, or an extracted disc folder that holds
 // sys/boot.bin, sys/fst.bin and files/.
@@ -22,5 +23,12 @@ void ps3_dvd_set_notify(void (*notify)(void));
 // Applies a mod's <archive>.patch file (a list of byte writes) to a file image in memory.
 // Returns true when a patch was found and applied.
 bool ps3_dvd_apply_patch(const char* filename, void* data, size_t size);
+
+// Mod on/off states. The state for each folder name is kept in PS3_APP_DIR/mods.txt.
+// A new folder starts off. Refresh finds new and removed mod folders and reloads the file overrides.
+uint32_t ps3_dvd_mods_count(void);
+bool ps3_dvd_mods_get(uint32_t index, char* name, size_t size, bool* enabled);
+void ps3_dvd_mods_set(uint32_t index, bool enabled);
+void ps3_dvd_mods_refresh(void);
 
 #endif
