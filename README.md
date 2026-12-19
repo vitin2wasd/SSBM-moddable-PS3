@@ -1,4 +1,4 @@
-# Melee-PS3
+# Super Smash Bros Moddable
 
 A native port of Super Smash Bros. Melee to the PlayStation 3, built on the
 [doldecomp/melee](https://github.com/doldecomp/melee) decompilation. It runs as homebrew on a PS3 with CFW or HEN.
@@ -9,9 +9,9 @@ It is built with the open-source [PSL1GHT](https://github.com/ps3dev/PSL1GHT) SD
 1. Install `MACE00001.pkg` with the Package Manager on the XMB.
 2. Copy your disc image (rename it `Melee` to `/dev_hdd0/game/MACE00001/USRDIR/games/` or to `/dev_usbXXX/games/` on a USB drive.
    Subfolders are fine.
-3. Start **Super Smash Bros: Melee ACE** from the Game column.
+3. Start **Super Smash Bros Moddable** from the Game column.
 
-**Melee-PS3 does not include any game data.** You need your own disc of the US version, `GALE01` revision 2 (1.02). The files in a mod folder replace disc files with the same path.
+**Super Smash Bros Moddable does not include any game data.** You need your own disc of the US version, `GALE01` revision 2 (1.02). The files in a mod folder replace disc files with the same path.
 
 Supported disc formats: `.iso`, `.gcm`, `.ciso`, or an extracted disc folder (`sys/` and `files/`).
 
@@ -147,34 +147,34 @@ sh BUILD_ME.sh /path/to/Melee.iso
 ```
 
 On Windows 10/11, drag your Melee 1.02 ISO onto `BUILD_ME.bat` (needs Docker Desktop, Git for Windows and Python 3).
-The ISO can be clean or ACE-patched (m-ex). The script checks the ISO checksum and reports which one it found.
+The ISO can be clean or modded (m-ex). The script checks the ISO checksum and reports which one it found.
 Without an ISO, `sh BUILD_ME.sh` rebuilds from the existing `orig/GALE01` extraction. The package is
 `ps3/build/ppu/game/MACE00001.pkg`. Set `JOBS=4` to change the number of parallel compile jobs (default: CPU count, max 8).
 
-The package title on the PS3 is **Super Smash Bros: Melee ACE**, and `ps3/ICON0.PNG` is the ACE BUILD logo.
+The package title on the PS3 is **Super Smash Bros Moddable**, and `ps3/ICON0.PNG` is the Super Smash Bros. Melee logo.
 
-**ACE build note:** this port compiles the vanilla 1.02 code. It has no m-ex code loader, so the extra ACE
-characters (Sonic, Tails, etc.), their character-select slots, alt-costume L-loads and m-ex menus do not work.
-The 26 standard characters build and play, and they read the ACE-patched `.dat` files from the disc image.
+**Mod compatibility note:** this port compiles the vanilla 1.02 code. It has no m-ex code loader, so the extra characters from code mods
+(Sonic, Tails, etc.), their character-select slots, alt-costume L-loads and m-ex menus do not work.
+The 26 standard characters build and play, and they read the modded `.dat` files from the disc image.
 For the PS3, copy the ISO into `/dev_hdd0/game/MACE00001/USRDIR/games/` (or copy the extracted `orig/GALE01`
 folder, which now holds `sys/boot.bin` and `sys/fst.bin` for folder mode).
 
 ### Release build with GitHub Actions
 
 `.github/workflows/build-release.yml` builds `MACE00001.pkg` on GitHub and puts it on the Releases page.
-It needs a link to your own ISO (clean or ACE-patched 1.02). Save the link as a repository secret or
+It needs a link to your own ISO (clean or modded 1.02). Save the link as a repository secret or
 variable named `MELEE_ISO_URL` (Settings → Secrets and variables → Actions), or type it in the `iso_url`
 field when you start the workflow. Google Drive share links and direct links both work.
 
 1. Put `.github/workflows/build-release.yml` on the `main` branch and turn on Actions for the repo.
 2. Push to `main`, or go to **Actions → Build MACE00001.pkg release → Run workflow** and run it.
-3. When it ends, open **Releases** and download `MACE00001.pkg` or `Melee-ACE-PS3-BUILD_ME.zip`.
+3. When it ends, open **Releases** and download `MACE00001.pkg` or `Super-Smash-Bros-Moddable.zip`.
 
-The workflow updates one release, `ace-latest`, with `MACE00001.pkg` and the source zip. It deletes all other
+The workflow updates one release, `moddable-latest`, with `MACE00001.pkg` and the source zip. It deletes all other
 releases and their tags. The zip holds the full source and `BUILD_ME.bat`. Unzip it and drag your ISO onto
 `BUILD_ME.bat` to build `MACE00001.pkg` on your Windows PC. The workflow uploads the zip first, so it is on the
 release even if the ISO step fails.
-If `MELEE_ISO_URL` is not set, `ace-latest` gets only the source zip.
+If `MELEE_ISO_URL` is not set, `moddable-latest` gets only the source zip.
 The runner has no game data; it downloads the ISO from your link for the build only.
 
 ### With Docker
@@ -231,7 +231,7 @@ Laboratory. This repository and its releases contain no game data.
 
 ## AI disclosure
 
-Melee-PS3 is an AI-assisted project. The port itself was tested on real PS3 hardware.
+Super Smash Bros Moddable is an AI-assisted project. The port itself was tested on real PS3 hardware.
 
 ## Credits
 

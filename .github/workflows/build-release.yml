@@ -1,7 +1,7 @@
 name: Build MACE00001.pkg release
 
 # Makes ps3/build/ppu/game/melee.pkg and a source zip (with BUILD_ME.bat) and attaches both to a GitHub Release.
-# Needs a link to your own US Melee 1.02 ISO (clean or ACE-patched).
+# Needs a link to your own US Melee 1.02 ISO (clean or modded).
 # Put the link in the repository secret MELEE_ISO_URL, or type it in iso_url.
 # Google Drive share links and direct download links both work.
 
@@ -27,7 +27,7 @@ jobs:
 
       - name: Make the source zip
         run: |
-          NAME="Melee-ACE-PS3-BUILD_ME"
+          NAME="Super-Smash-Bros-Moddable"
           git archive --format=zip --prefix="$NAME/" -o "$RUNNER_TEMP/$NAME.zip" HEAD
           ls -l "$RUNNER_TEMP/$NAME.zip"
           unzip -l "$RUNNER_TEMP/$NAME.zip" | grep -E "BUILD_ME\.(bat|sh)" || {
@@ -38,34 +38,34 @@ jobs:
       - name: Publish the release and the source zip
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ace-latest
+          TAG: moddable-latest
         run: |
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
-          Super Smash Bros: Melee ACE for the PS3.
+          Super Smash Bros Moddable for the PS3.
 
-          - Custom PS3 name and icon (ACE BUILD logo).
+          - Custom PS3 name and icon (Super Smash Bros. Melee logo).
           - Compiles the vanilla 1.02 code. The 26 standard characters work.
-          - ACE-patched `.dat` files are read from your ISO on the PS3.
+          - Modded `.dat` files are read from your ISO on the PS3.
           - Mods load from `USRDIR/mods/<mod name>/` or `/dev_usbXXX/mods/<mod name>/`. Each folder mirrors the disc root.
           - Works with any character mod (moveset or skin), soundbanks, sound scripts, image archives and new files that the game opens by path.
-          - Extra ACE characters (Sonic, Tails, ...), L-loads and m-ex menus do not work: this port has no m-ex code loader. m-ex code scripts do not run.
+          - Extra characters from code mods (Sonic, Tails, ...), L-loads and m-ex menus do not work: this port has no m-ex code loader. m-ex code scripts do not run.
 
           Files:
           - `MACE00001.pkg`: install this on the PS3.
-          - `Melee-ACE-PS3-BUILD_ME.zip`: full source with `BUILD_ME.bat`. Unzip it, install Docker Desktop, Git for Windows and Python 3, then drag your Melee 1.02 ISO onto `BUILD_ME.bat` to build `MACE00001.pkg` on your PC.
+          - `Super-Smash-Bros-Moddable.zip`: full source with `BUILD_ME.bat`. Unzip it, install Docker Desktop, Git for Windows and Python 3, then drag your Melee 1.02 ISO onto `BUILD_ME.bat` to build `MACE00001.pkg` on your PC.
 
           Install:
           1. Copy `MACE00001.pkg` to the PS3 and install it with the Package Manager. Needs CFW or HEN.
-          2. Copy your Melee 1.02 ISO (clean or ACE-patched) to `/dev_hdd0/game/MACE00001/USRDIR/games/` or to `/dev_usbXXX/games/`.
-          3. Start **Super Smash Bros: Melee ACE** from the Game column.
+          2. Copy your Melee 1.02 ISO (clean or modded) to `/dev_hdd0/game/MACE00001/USRDIR/games/` or to `/dev_usbXXX/games/`.
+          3. Start **Super Smash Bros Moddable** from the Game column.
 
           The package has no game data.
           EOF
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Melee ACE PS3 $TAG" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" --title "Super Smash Bros Moddable" --notes-file "$RUNNER_TEMP/notes.md"
           fi
           gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          gh release upload "$TAG" "$RUNNER_TEMP/Melee-ACE-PS3-BUILD_ME.zip" --clobber
+          gh release upload "$TAG" "$RUNNER_TEMP/Super-Smash-Bros-Moddable.zip" --clobber
           gh release delete-asset "$TAG" GoldenSigma_PS3.zip --yes || true
           gh release delete-asset "$TAG" SuperSaiyanMario_PS3.zip --yes || true
 
@@ -74,7 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release list --limit 100 --json tagName --jq '.[].tagName' | while IFS= read -r TAG; do
-            if [ -n "$TAG" ] && [ "$TAG" != "ace-latest" ]; then
+            if [ -n "$TAG" ] && [ "$TAG" != "moddable-latest" ]; then
               echo "Deleting release $TAG"
               gh release delete "$TAG" --yes --cleanup-tag
             fi
@@ -152,5 +152,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete-asset ace-latest melee.pkg --yes || true
-          gh release upload ace-latest ps3/build/ppu/game/MACE00001.pkg --clobber
+          gh release delete-asset moddable-latest melee.pkg --yes || true
+          gh release upload moddable-latest ps3/build/ppu/game/MACE00001.pkg --clobber
