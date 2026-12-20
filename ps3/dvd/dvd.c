@@ -17,6 +17,7 @@
 #include "../os/intr.h"
 #include "../os/mem.h"
 #include "../os/sync.h"
+#include "xdelta.h"
 
 #ifndef PS3_APP_DIR
 // Placeholder until the package sets the title ID.
@@ -37,8 +38,12 @@
 #define MAX_USB 8
 #define OVERRIDE_DIR PS3_APP_DIR "/mods"
 #define MODS_FILE PS3_APP_DIR "/mods.txt"
+#define XDELTA_DIR PS3_APP_DIR "/xdelta"
+#define XDELTA_FILE PS3_APP_DIR "/xdelta.txt"
+#define XDELTA_MARKER PS3_APP_DIR "/xdelta_boot.tmp"
 
 static s32 path_to_entry(const char* path);
+static u8* read_whole(const char* path, u32* size);
 
 typedef struct Override {
     // Disc entry, or 0 for a file that the disc does not have.
@@ -46,6 +51,8 @@ typedef struct Override {
     u32 size;
     char name[PATH_SIZE];
     char path[PATH_SIZE];
+    // A patch result in memory. When set, path is not used.
+    u8* data;
 } Override;
 
 // Files in the mod folders replace the disc files with the same path.
@@ -68,6 +75,23 @@ static struct {
     u32 capacity;
     Mod* items;
 } mods;
+
+// One xdelta patch file. Its state is kept by file name.
+typedef struct XdeltaPatch {
+    char name[PATH_SIZE];
+    char path[PATH_SIZE];
+    bool enabled;
+    bool present;
+} XdeltaPatch;
+
+static struct {
+    u32 count;
+    u32 capacity;
+    XdeltaPatch* items;
+} xpatches;
+
+// Set while a patch tried to apply at boot. The first game frame clears the marker file.
+static volatile bool xdelta_marker_active;
 
 _Static_assert(sizeof(DVDDiskID) == 0x20, "DVDDiskID is the first 32 bytes of the disc header");
 
@@ -244,6 +268,27 @@ static bool local_read(u32 entry, const char* path, u32 offset, void* dst, u32 l
     return true;
 }
 
+static bool override_read(u32 entry, Override* ov, u32 offset, void* dst, u32 length)
+{
+    if (ov == NULL) {
+        return false;
+    }
+    if (ov->data != NULL) {
+        u32 n = 0;
+
+        memset(dst, 0, length);
+        if (offset < ov->size) {
+            n = ov->size - offset;
+            if (n > length) {
+                n = length;
+            }
+            memcpy(dst, ov->data + offset, n);
+        }
+        return true;
+    }
+    return local_read(entry, ov->path, offset, dst, length);
+}
+
 static bool folder_read(u32 entry, u32 offset, void* dst, u32 length)
 {
     char path[PATH_SIZE] = "";
@@ -285,9 +330,18 @@ static Override* find_virtual(const char* vpath)
 // Reads a mod file whole. The caller frees it.
 static u8* read_override(Override* ov, u32* size)
 {
-    FILE* f = fopen(ov->path, "rb");
+    FILE* f;
     u8* data;
 
+    if (ov->data != NULL) {
+        data = malloc(ov->size);
+        if (data != NULL) {
+            memcpy(data, ov->data, ov->size);
+            *size = ov->size;
+        }
+        return data;
+    }
+    f = fopen(ov->path, "rb");
     if (f == NULL) {
         return NULL;
     }
@@ -536,6 +590,56 @@ static void add_override(const char* full, const char* rel)
     OSReport("dvd: mod /%s %s\n", rel, entry > 0 ? "replaces the disc file" : "adds a new file");
 }
 
+static bool add_memory_override(u32 entry, u8* data, u32 size, const char* label)
+{
+    Override* ov = NULL;
+    u32 i;
+
+    for (i = 0; i < overrides.count; i++) {
+        if (overrides.files[i].entry == entry) {
+            ov = &overrides.files[i];
+            break;
+        }
+    }
+    if (ov == NULL) {
+        Override* grown;
+        u32 capacity;
+
+        if (overrides.count == overrides.capacity) {
+            capacity = overrides.capacity == 0 ? 64 : overrides.capacity * 2;
+            grown = realloc(overrides.files, capacity * sizeof(Override));
+            if (grown == NULL) {
+                return false;
+            }
+            overrides.files = grown;
+            overrides.capacity = capacity;
+        }
+        ov = &overrides.files[overrides.count++];
+        memset(ov, 0, sizeof(*ov));
+        ov->entry = entry;
+        snprintf(ov->name, sizeof(ov->name), "/xdelta/%s", label);
+    }
+    if (ov->data != NULL) {
+        free(ov->data);
+    }
+    ov->data = data;
+    ov->size = size;
+    ov->path[0] = '\0';
+    OSReport("dvd: xdelta %s replaces disc entry %u\n", label, entry);
+    return true;
+}
+
+static void clear_overrides(void)
+{
+    u32 i;
+
+    for (i = 0; i < overrides.count; i++) {
+        free(overrides.files[i].data);
+        overrides.files[i].data = NULL;
+    }
+    overrides.count = 0;
+}
+
 static bool disc_dir(const char* rel)
 {
     char vpath[PATH_SIZE];
@@ -726,6 +830,439 @@ static void refresh_mod_list(void)
     OSReport("mods: %u mod(s) found\n", mods.count);
 }
 
+static void clear_xpatches(void)
+{
+    free(xpatches.items);
+    xpatches.items = NULL;
+    xpatches.count = 0;
+    xpatches.capacity = 0;
+}
+
+static XdeltaPatch* append_xpatch(void)
+{
+    XdeltaPatch* x;
+
+    if (xpatches.count == xpatches.capacity) {
+        u32 capacity = xpatches.capacity == 0 ? 16 : xpatches.capacity * 2;
+        XdeltaPatch* grown = realloc(xpatches.items, capacity * sizeof(XdeltaPatch));
+
+        if (grown == NULL) {
+            return NULL;
+        }
+        xpatches.items = grown;
+        xpatches.capacity = capacity;
+    }
+    x = &xpatches.items[xpatches.count++];
+    memset(x, 0, sizeof(*x));
+    return x;
+}
+
+static XdeltaPatch* find_xpatch(const char* name)
+{
+    u32 i;
+
+    for (i = 0; i < xpatches.count; i++) {
+        if (strcmp(xpatches.items[i].name, name) == 0) {
+            return &xpatches.items[i];
+        }
+    }
+    return NULL;
+}
+
+static bool has_xdelta_ext(const char* name)
+{
+    static const char* const exts[] = { ".xdelta", ".xdelta3", ".vcdiff" };
+    size_t len = strlen(name);
+    size_t i;
+
+    for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
+        size_t n = strlen(exts[i]);
+        if (len > n && strcasecmp(name + len - n, exts[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void add_xdelta_file(const char* name, const char* full)
+{
+    XdeltaPatch* x = find_xpatch(name);
+
+    if (x == NULL) {
+        if (strlen(name) >= PATH_SIZE) {
+            return;
+        }
+        x = append_xpatch();
+        if (x == NULL) {
+            return;
+        }
+        snprintf(x->name, sizeof(x->name), "%s", name);
+        x->enabled = false;
+        OSReport("xdelta: new patch %s (off)\n", name);
+    }
+    x->present = true;
+    snprintf(x->path, sizeof(x->path), "%s", full);
+}
+
+// Reads name=0 or name=1 lines. A missing file starts with no patches.
+// If the file lists more than one as on, only the first one stays on.
+static void load_xdelta_states(void)
+{
+    FILE* f;
+    char line[PATH_SIZE + 32];
+    bool seen_on = false;
+
+    clear_xpatches();
+    f = fopen(XDELTA_FILE, "r");
+    if (f == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        char* eq;
+        XdeltaPatch* x;
+        bool on;
+
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] == '\0' || line[0] == '#') {
+            continue;
+        }
+        eq = strrchr(line, '=');
+        if (eq == NULL || eq == line || (eq[1] != '0' && eq[1] != '1')) {
+            continue;
+        }
+        *eq = '\0';
+        x = find_xpatch(line);
+        if (x == NULL) {
+            if (strlen(line) >= PATH_SIZE) {
+                continue;
+            }
+            x = append_xpatch();
+            if (x == NULL) {
+                continue;
+            }
+            memcpy(x->name, line, strlen(line) + 1);
+        }
+        on = eq[1] == '1' && !seen_on;
+        if (on) {
+            seen_on = true;
+        }
+        x->enabled = on;
+    }
+    fclose(f);
+}
+
+static void scan_xdelta_files(const char* dir)
+{
+    DIR* d = opendir(dir);
+    struct dirent* e;
+
+    if (d == NULL) {
+        return;
+    }
+    while ((e = readdir(d)) != NULL) {
+        char full[PATH_SIZE];
+        struct stat st;
+
+        if (e->d_name[0] == '.' || !has_xdelta_ext(e->d_name) ||
+            snprintf(full, sizeof(full), "%s/%s", dir, e->d_name) >= (int) sizeof(full) ||
+            stat(full, &st) != 0 || !S_ISREG(st.st_mode)) {
+            continue;
+        }
+        add_xdelta_file(e->d_name, full);
+    }
+    closedir(d);
+}
+
+static int xpatch_cmp(const void* a, const void* b)
+{
+    return strcmp(((const XdeltaPatch*) a)->name, ((const XdeltaPatch*) b)->name);
+}
+
+static void keep_present_xpatches(void)
+{
+    u32 i, n = 0;
+
+    for (i = 0; i < xpatches.count; i++) {
+        if (xpatches.items[i].present) {
+            xpatches.items[n++] = xpatches.items[i];
+        }
+    }
+    xpatches.count = n;
+    if (n > 1) {
+        qsort(xpatches.items, n, sizeof(XdeltaPatch), xpatch_cmp);
+    }
+}
+
+static void save_xdelta_states(void)
+{
+    FILE* f = fopen(XDELTA_FILE, "w");
+    u32 i;
+
+    if (f == NULL) {
+        OSReport("xdelta: cannot write %s\n", XDELTA_FILE);
+        return;
+    }
+    for (i = 0; i < xpatches.count; i++) {
+        fprintf(f, "%s=%c\n", xpatches.items[i].name, xpatches.items[i].enabled ? '1' : '0');
+    }
+    fclose(f);
+}
+
+static void refresh_xdelta_list(void)
+{
+    char usb[PATH_SIZE];
+    int i;
+
+    load_xdelta_states();
+    scan_xdelta_files(XDELTA_DIR);
+    for (i = 0; i < MAX_USB; i++) {
+        snprintf(usb, sizeof(usb), "/dev_usb%03d/xdelta", i);
+        scan_xdelta_files(usb);
+    }
+    keep_present_xpatches();
+    {
+        FILE* marker = fopen(XDELTA_MARKER, "rb");
+
+        if (marker != NULL) {
+            u32 j;
+
+            fclose(marker);
+            for (j = 0; j < xpatches.count; j++) {
+                xpatches.items[j].enabled = false;
+            }
+            remove(XDELTA_MARKER);
+            xdelta_marker_active = false;
+            OSReport("xdelta: the last boot did not finish; all patches are OFF\n");
+        }
+    }
+    save_xdelta_states();
+    OSReport("xdelta: %u patch(es) found\n", xpatches.count);
+}
+
+static void disable_all_xdelta(void)
+{
+    u32 i;
+
+    for (i = 0; i < xpatches.count; i++) {
+        xpatches.items[i].enabled = false;
+    }
+    remove(XDELTA_MARKER);
+    xdelta_marker_active = false;
+    save_xdelta_states();
+    OSReport("xdelta: all patches are now OFF\n");
+}
+
+static void mark_boot_patch(const char* name)
+{
+    FILE* f = fopen(XDELTA_MARKER, "w");
+
+    if (f != NULL) {
+        fprintf(f, "%s\n", name);
+        fclose(f);
+    }
+    xdelta_marker_active = true;
+}
+
+void ps3_dvd_xdelta_boot_confirm(void)
+{
+    if (xdelta_marker_active) {
+        remove(XDELTA_MARKER);
+        xdelta_marker_active = false;
+    }
+}
+
+static bool read_entry_all(u32 entry, u8** data, u32* size)
+{
+    u32 n = entry_size(entry);
+    u8* buf = malloc(n != 0 ? n : 1);
+    bool ok = false;
+
+    if (buf == NULL) {
+        return false;
+    }
+    if (disc.source == SRC_FOLDER) {
+        char path[PATH_SIZE] = "";
+        FILE* f;
+
+        if (entry_path(entry, path, sizeof(path)) && (f = fopen(path, "rb")) != NULL) {
+            ok = fread(buf, 1, n, f) == n;
+            fclose(f);
+        }
+    } else {
+        ok = image_read(entry_offset(entry), buf, n);
+    }
+    if (!ok) {
+        free(buf);
+        return false;
+    }
+    *data = buf;
+    *size = n;
+    return true;
+}
+
+static bool resolve_disc_entry(const char* raw, u32* out_entry)
+{
+    char norm[PATH_SIZE];
+    char* s;
+    const char* base;
+    size_t n = 0, blen;
+    u32 i, matches = 0, found = 0;
+
+    if (raw == NULL || raw[0] == '\0') {
+        return false;
+    }
+    for (i = 0; raw[i] != '\0' && n + 1 < sizeof(norm); i++) {
+        char c = raw[i] == '\\' ? '/' : raw[i];
+
+        if (c == '\r' || c == '\n') {
+            break;
+        }
+        norm[n++] = c;
+    }
+    norm[n] = '\0';
+    s = norm;
+    if (s[0] != '\0' && s[1] == ':') {
+        s += 2;
+    }
+    while (*s == '/') {
+        s++;
+    }
+    while (*s != '\0') {
+        char path[PATH_SIZE];
+        s32 entry;
+        char* slash;
+
+        if (snprintf(path, sizeof(path), "/%s", s) < (int) sizeof(path)) {
+            entry = path_to_entry(path);
+            if (entry > 0 && !entry_is_dir((u32) entry)) {
+                *out_entry = (u32) entry;
+                return true;
+            }
+        }
+        slash = strchr(s, '/');
+        if (slash == NULL) {
+            break;
+        }
+        s = slash + 1;
+        while (*s == '/') {
+            s++;
+        }
+    }
+    base = strrchr(norm, '/');
+    base = base != NULL ? base + 1 : norm;
+    blen = strlen(base);
+    if (blen == 0) {
+        return false;
+    }
+    for (i = 1; i < disc.entries; i++) {
+        if (!entry_is_dir(i) && strcasecmp(entry_name(i), base) == 0) {
+            matches++;
+            found = i;
+        }
+    }
+    if (matches == 1) {
+        *out_entry = found;
+        return true;
+    }
+    return false;
+}
+
+static void patch_target_from_name(const char* name, char* out, size_t out_size)
+{
+    static const char* const exts[] = { ".xdelta3", ".xdelta", ".vcdiff" };
+    size_t len = strlen(name);
+    size_t i;
+
+    if (out_size == 0) {
+        return;
+    }
+    snprintf(out, out_size, "%s", name);
+    for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
+        size_t n = strlen(exts[i]);
+
+        if (len > n && strcasecmp(name + len - n, exts[i]) == 0) {
+            size_t keep = len - n;
+
+            if (keep >= out_size) {
+                keep = out_size - 1;
+            }
+            memcpy(out, name, keep);
+            out[keep] = '\0';
+            return;
+        }
+    }
+}
+
+static void apply_xdelta_active(void)
+{
+    XdeltaPatch* xp = NULL;
+    char name[PATH_SIZE];
+    char target[PATH_SIZE] = "";
+    char source[PATH_SIZE] = "";
+    char base[PATH_SIZE] = "";
+    u32 entry = 0;
+    u32 i, patch_size = 0, src_size = 0;
+    size_t out_size = 0;
+    u8* patch = NULL;
+    u8* src = NULL;
+    u8* out = NULL;
+    bool resolved = false;
+
+    for (i = 0; i < xpatches.count; i++) {
+        if (xpatches.items[i].enabled) {
+            xp = &xpatches.items[i];
+            break;
+        }
+    }
+    if (xp == NULL) {
+        return;
+    }
+    snprintf(name, sizeof(name), "%s", xp->name);
+    patch = read_whole(xp->path, &patch_size);
+    if (patch == NULL || patch_size < 5) {
+        OSReport("xdelta: %s cannot be read\n", name);
+        free(patch);
+        disable_all_xdelta();
+        return;
+    }
+    ps3_xdelta_names(patch, patch_size, target, sizeof(target), source, sizeof(source));
+    if (target[0] != '\0' && resolve_disc_entry(target, &entry)) {
+        resolved = true;
+    }
+    if (!resolved && source[0] != '\0' && resolve_disc_entry(source, &entry)) {
+        resolved = true;
+    }
+    if (!resolved) {
+        patch_target_from_name(name, base, sizeof(base));
+        resolved = resolve_disc_entry(base, &entry);
+    }
+    if (!resolved) {
+        OSReport("xdelta: %s: cannot find its disc file\n", name);
+        free(patch);
+        disable_all_xdelta();
+        return;
+    }
+    if (!read_entry_all(entry, &src, &src_size)) {
+        OSReport("xdelta: %s: cannot read disc file\n", name);
+        free(patch);
+        disable_all_xdelta();
+        return;
+    }
+    mark_boot_patch(name);
+    if (!ps3_xdelta_apply(patch, patch_size, src, src_size, &out, &out_size) ||
+        out_size > 0x7FFFFFFFu || !add_memory_override(entry, out, (u32) out_size, name)) {
+        OSReport("xdelta: %s failed; all patches are OFF\n", name);
+        free(out);
+        free(src);
+        free(patch);
+        disable_all_xdelta();
+        return;
+    }
+    OSReport("xdelta: %s applied (%u bytes)\n", name, (u32) out_size);
+    free(src);
+    free(patch);
+}
+
 static void scan_overrides(const char* dir, const char* rel, int depth)
 {
     DIR* d = opendir(dir);
@@ -778,20 +1315,22 @@ static void build_overrides(void)
         disc.open_file = NULL;
     }
     disc.open_entry = 0;
-    overrides.count = 0;
+    clear_overrides();
     scan_overrides(OVERRIDE_DIR, "", 0);
     for (i = 0; i < MAX_USB; i++) {
         snprintf(usb, sizeof(usb), "/dev_usb%03d/mods", i);
         scan_overrides(usb, "", 0);
     }
+    apply_xdelta_active();
     if (overrides.count != 0) {
-        OSReport("dvd: %u file(s) come from mod folders\n", overrides.count);
+        OSReport("dvd: %u file override(s) active\n", overrides.count);
     }
 }
 
 static void load_overrides(void)
 {
     refresh_mod_list();
+    refresh_xdelta_list();
     build_overrides();
 }
 
@@ -842,6 +1381,65 @@ void ps3_dvd_mods_refresh(void)
     ps_mutex_unlock(&io_lock);
 }
 
+u32 ps3_dvd_xdelta_count(void)
+{
+    u32 count;
+
+    ps_mutex_lock(&io_lock);
+    count = xpatches.count;
+    ps_mutex_unlock(&io_lock);
+    return count;
+}
+
+bool ps3_dvd_xdelta_get(u32 index, char* name, size_t size, bool* enabled)
+{
+    bool ok = false;
+
+    ps_mutex_lock(&io_lock);
+    if (index < xpatches.count) {
+        if (name != NULL && size != 0) {
+            snprintf(name, size, "%s", xpatches.items[index].name);
+        }
+        if (enabled != NULL) {
+            *enabled = xpatches.items[index].enabled;
+        }
+        ok = true;
+    }
+    ps_mutex_unlock(&io_lock);
+    return ok;
+}
+
+void ps3_dvd_xdelta_set(u32 index, bool enabled)
+{
+    u32 i;
+    bool changed = false;
+
+    ps_mutex_lock(&io_lock);
+    if (index < xpatches.count) {
+        if (enabled) {
+            for (i = 0; i < xpatches.count; i++) {
+                if (i != index && xpatches.items[i].enabled) {
+                    xpatches.items[i].enabled = false;
+                    changed = true;
+                }
+            }
+            if (!xpatches.items[index].enabled) {
+                xpatches.items[index].enabled = true;
+                changed = true;
+            }
+        } else if (xpatches.items[index].enabled) {
+            xpatches.items[index].enabled = false;
+            changed = true;
+        }
+        if (changed) {
+            save_xdelta_states();
+            build_overrides();
+            OSReport("xdelta: %s is %s\n", xpatches.items[index].name, enabled ? "ON" : "OFF");
+        }
+    }
+    ps_mutex_unlock(&io_lock);
+}
+
 static u8* read_whole(const char* path, u32* size)
 {
     FILE* f = fopen(path, "rb");
@@ -876,6 +1474,7 @@ static void unmount(void)
     free(disc.fst);
     free(disc.parent);
     memset(&disc, 0, sizeof(disc));
+    clear_overrides();
     free(overrides.files);
     memset(&overrides, 0, sizeof(overrides));
 }
@@ -1211,8 +1810,8 @@ static bool read_file(DVDFileInfo* file, void* addr, s32 length, s32 offset)
     if (ok) {
         ps_mutex_lock(&io_lock);
         if (file->mod_override) {
-            Override* ov = find_override(file->startAddr);
-            ok = ov != NULL && local_read(file->startAddr, ov->path, (u32) offset, addr, (u32) length);
+            ok = override_read(file->startAddr, find_override(file->startAddr), (u32) offset, addr,
+                               (u32) length);
         } else if (disc.source == SRC_FOLDER) {
             ok = folder_read(file->startAddr, (u32) offset, addr, (u32) length);
         } else {

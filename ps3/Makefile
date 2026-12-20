@@ -35,7 +35,7 @@ SYNC_SRC := ps3/os/sync_host.c
 else
 SYNC_SRC := ps3/os/sync_cell.c
 endif
-PORT_SRCS := ps3/dvd/dvd.c ps3/os/intr.c $(SYNC_SRC) ps3/os/globals.c ps3/audio/sdk_audio.c $(SDK_AUDIO_SRCS) \
+PORT_SRCS := ps3/dvd/dvd.c ps3/dvd/xdelta.c ps3/os/intr.c $(SYNC_SRC) ps3/os/globals.c ps3/audio/sdk_audio.c $(SDK_AUDIO_SRCS) \
              $(SDK_GX_SRCS) $(GX_PORT_SRCS)
 ifneq ($(TOOLCHAIN),linux)
 PORT_SRCS += ps3/audio/audio_cell.c
@@ -65,8 +65,8 @@ $(BUILD)/%.o: $(ROOT)/%.c
 # Host tests for qemu-ppc64 (TOOLCHAIN=linux): dvd_test and intr_test. DVD_APP_DIR stands in for
 # PS3_APP_DIR.
 DVD_APP_DIR ?= /scratch
-TEST_DEPS := $(ROOT)/ps3/dvd/dvd.c $(ROOT)/ps3/os/intr.c $(ROOT)/ps3/os/mem.c $(ROOT)/$(SYNC_SRC)
-TEST_HEADERS := $(ROOT)/ps3/dvd/dvd.h $(ROOT)/ps3/os/intr.h
+TEST_DEPS := $(ROOT)/ps3/dvd/dvd.c $(ROOT)/ps3/dvd/xdelta.c $(ROOT)/ps3/os/intr.c $(ROOT)/ps3/os/mem.c $(ROOT)/$(SYNC_SRC)
+TEST_HEADERS := $(ROOT)/ps3/dvd/dvd.h $(ROOT)/ps3/dvd/xdelta.h $(ROOT)/ps3/os/intr.h
 dvdtest: $(BUILD)/dvd_test $(BUILD)/intr_test
 $(BUILD)/%_test: $(ROOT)/ps3/tests/%_test.c $(TEST_DEPS) $(TEST_HEADERS)
 	@mkdir -p $(dir $@)
@@ -212,7 +212,7 @@ GAME_SRCS := $(sort $(shell cd $(ROOT) && find src/melee src/sysdolphin -name '*
 GAME_SDK_SRCS := $(SDK_AUDIO_SRCS) $(SDK_GX_SRCS) libs/dolphin/src/dolphin/os/OSArena.c \
                  libs/dolphin/src/dolphin/mtx/mtx44.c libs/dolphin/src/dolphin/pad/PadClamp.c \
                  $(addprefix libs/dolphin/src/dolphin/axfx/,axfx.c chorus.c delay.c reverb_hi.c reverb_std.c)
-GAME_PORT_SRCS := $(addprefix ps3/,dvd/dvd.c os/intr.c os/globals.c os/os.c os/ostime.c os/heap.c \
+GAME_PORT_SRCS := $(addprefix ps3/,dvd/dvd.c dvd/xdelta.c os/intr.c os/globals.c os/os.c os/ostime.c os/heap.c \
                   os/alarm.c os/thread.c os/mem.c os/ppcarch.c audio/sdk_audio.c gx/fifo.c gx/gp.c sdk/mtx.c \
                   sdk/trig.c sdk/card.c sdk/stubs.c sdk/thp.c pad/pad.c pad/menu.c vi/vi.c dat/pool.c dat/trace.c \
                   os/calltrace.c \

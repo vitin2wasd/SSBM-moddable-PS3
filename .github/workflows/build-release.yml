@@ -47,6 +47,7 @@ jobs:
           - Compiles the vanilla 1.02 code. The 26 standard characters work.
           - Modded `.dat` files are read from your ISO on the PS3.
           - Mods load from `USRDIR/mods/<mod name>/` or `/dev_usbXXX/mods/<mod name>/`. Each folder mirrors the disc root.
+          - Xdelta patches load from `USRDIR/xdelta/` or `/dev_usbXXX/xdelta/`. One patch can be on at a time. The state is kept in `xdelta.txt`.
           - Works with any character mod (moveset or skin), soundbanks, sound scripts, image archives and new files that the game opens by path.
           - Extra characters from code mods (Sonic, Tails, ...), L-loads and m-ex menus do not work: this port has no m-ex code loader. m-ex code scripts do not run.
 

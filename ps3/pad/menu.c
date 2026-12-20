@@ -126,12 +126,26 @@ static void save(void)
 
 static int total_rows(void)
 {
-    return ROWS + (int) ps3_dvd_mods_count();
+    return ROWS + (int) ps3_dvd_mods_count() + (int) ps3_dvd_xdelta_count();
+}
+
+static int xdelta_head_line(int mods_n)
+{
+    return MODS_LINE + 1 + (mods_n > 0 ? mods_n : 1);
 }
 
 static int row_line(int r)
 {
-    return r < ROWS ? row_lines[r] : MODS_LINE + 1 + (r - ROWS);
+    int mods_n;
+
+    if (r < ROWS) {
+        return row_lines[r];
+    }
+    mods_n = (int) ps3_dvd_mods_count();
+    if (r < ROWS + mods_n) {
+        return MODS_LINE + 1 + (r - ROWS);
+    }
+    return xdelta_head_line(mods_n) + 1 + (r - ROWS - mods_n);
 }
 
 static int line_y(int line)
@@ -303,6 +317,8 @@ static void draw(void)
                                               "D-PAD SWAP", "INPUT DELAY", "NETPLAY" };
     char port[3] = "P1", v[12];
     int r, c, y, mods_n = (int) ps3_dvd_mods_count();
+    int xdelta_n = (int) ps3_dvd_xdelta_count();
+    int xhead = xdelta_head_line(mods_n);
 
     fill(0, 0, IMG_W, IMG_H, COLOR_BORDER);
     fill(2, 2, IMG_W - 4, IMG_H - 4, COLOR_PANEL);
@@ -381,8 +397,40 @@ static void draw(void)
             text(x + 4, y, on ? "ON" : "OFF", COLOR_TEXT);
         }
     }
+    if (line_visible(xhead)) {
+        text(MARGIN, line_y(xhead), "XDELTA PATCHES", COLOR_TITLE);
+    }
+    if (xdelta_n == 0) {
+        if (line_visible(xhead + 1)) {
+            text(MARGIN, line_y(xhead + 1), "(NONE)", COLOR_DIM);
+        }
+    } else {
+        for (r = 0; r < xdelta_n; r++) {
+            int line = xhead + 1 + r;
+            char name[256], label[20];
+            bool on = false;
+            int x;
+
+            if (line > VIEW_BOTTOM_LINE + scroll) {
+                break;
+            }
+            if (!line_visible(line) || !ps3_dvd_xdelta_get((u32) r, name, sizeof(name), &on)) {
+                continue;
+            }
+            y = line_y(line);
+            fit_label(label, sizeof(label), name);
+            text(MARGIN, y, label, COLOR_TEXT);
+            x = MARGIN + LABEL_W;
+            if (ROWS + mods_n + r == row) {
+                fill(x, y - 2, COL_W - 4, LINE_H, COLOR_CURSOR);
+            }
+            text(x + 4, y, on ? "ON" : "OFF", COLOR_TEXT);
+        }
+    }
     text(MARGIN, MARGIN + 13 * LINE_H,
-         entering ? "UP/DOWN DIGIT   A JOIN   B BACK" : "A CHANGE  B CLOSE  TRIANGLE REFRESH",
+         entering ? "UP/DOWN DIGIT   A JOIN   B BACK"
+                  : row >= ROWS + mods_n ? "XDELTA: REBOOT TO APPLY"
+                                         : "A CHANGE  B CLOSE  TRIANGLE REFRESH",
          COLOR_DIM);
 }
 
@@ -420,6 +468,7 @@ void ps3_menu_match(bool on)
 
 void ps3_menu_frame(void)
 {
+    ps3_dvd_xdelta_boot_confirm();
     if (unlock_pending && !in_match) {
         unlock_all();
         unlock_pending = false;
@@ -499,6 +548,28 @@ static void toggle_mod_row(int index)
     }
 }
 
+static void toggle_xdelta_row(int index)
+{
+    char name[256];
+    bool on;
+
+    if (ps3_dvd_xdelta_get((u32) index, name, sizeof(name), &on)) {
+        ps3_dvd_xdelta_set((u32) index, !on);
+    }
+}
+
+static void toggle_selected_row(void)
+{
+    int mods_n = (int) ps3_dvd_mods_count();
+    int index = row - ROWS;
+
+    if (index < mods_n) {
+        toggle_mod_row(index);
+    } else {
+        toggle_xdelta_row(index - mods_n);
+    }
+}
+
 static void refresh_mods(void)
 {
     int total;
@@ -530,7 +601,7 @@ static void navigate(u16 down, u8 dir)
         keep_visible(row_line(row));
     } else if (dir & (DIR_LEFT | DIR_RIGHT)) {
         if (row >= ROWS) {
-            toggle_mod_row(row - ROWS);
+            toggle_selected_row();
         } else if (row == ROW_WIDESCREEN || row == ROW_CSTICK_1P || row == ROW_DELAY) {
             toggle((dir & DIR_LEFT) ? -1 : 1);
         } else if (row == ROW_NETPLAY) {
@@ -540,7 +611,7 @@ static void navigate(u16 down, u8 dir)
         }
     } else if (down & PAD_BUTTON_A) {
         if (row >= ROWS) {
-            toggle_mod_row(row - ROWS);
+            toggle_selected_row();
         } else if (row == ROW_NETPLAY) {
             netplay();
         } else if (row == ROW_UNLOCK) {

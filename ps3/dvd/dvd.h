@@ -31,4 +31,14 @@ bool ps3_dvd_mods_get(uint32_t index, char* name, size_t size, bool* enabled);
 void ps3_dvd_mods_set(uint32_t index, bool enabled);
 void ps3_dvd_mods_refresh(void);
 
+// Xdelta patches. The patches are files in PS3_APP_DIR/xdelta or /dev_usbNNN/xdelta.
+// The state for each patch file name is kept in PS3_APP_DIR/xdelta.txt.
+// Only one patch can be on. Enabling one turns the others off. A new patch starts off.
+uint32_t ps3_dvd_xdelta_count(void);
+bool ps3_dvd_xdelta_get(uint32_t index, char* name, size_t size, bool* enabled);
+void ps3_dvd_xdelta_set(uint32_t index, bool enabled);
+// Called after the game starts its first frame. Clears the boot marker; a boot that
+// crashed before this point turns all xdelta patches off on the next start.
+void ps3_dvd_xdelta_boot_confirm(void);
+
 #endif
