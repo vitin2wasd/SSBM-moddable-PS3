@@ -1008,10 +1008,42 @@ static void save_xdelta_states(void)
     fclose(f);
 }
 
+// The marker holds the patch name while a boot has not yet reached its first frame.
+// An empty marker means the boot was confirmed, even if the file could not be removed.
+static int boot_marker_state(void)
+{
+    FILE* f = fopen(XDELTA_MARKER, "rb");
+    char line[PATH_SIZE + 32];
+    int state = 0;
+
+    if (f == NULL) {
+        return -1;
+    }
+    if (fgets(line, sizeof(line), f) != NULL && line[0] != '\0' &&
+        line[0] != '\r' && line[0] != '\n') {
+        state = 1;
+    }
+    fclose(f);
+    return state;
+}
+
+// Empty the marker, then remove it. A failed remove leaves an empty marker,
+// which does not turn patches off on the next start.
+static void clear_boot_marker(void)
+{
+    FILE* f = fopen(XDELTA_MARKER, "w");
+
+    if (f != NULL) {
+        fclose(f);
+    }
+    remove(XDELTA_MARKER);
+    xdelta_marker_active = false;
+}
+
 static void refresh_xdelta_list(void)
 {
     char usb[PATH_SIZE];
-    int i;
+    int i, marker;
 
     load_xdelta_states();
     scan_xdelta_files(XDELTA_DIR);
@@ -1020,20 +1052,17 @@ static void refresh_xdelta_list(void)
         scan_xdelta_files(usb);
     }
     keep_present_xpatches();
-    {
-        FILE* marker = fopen(XDELTA_MARKER, "rb");
+    marker = boot_marker_state();
+    if (marker > 0) {
+        u32 j;
 
-        if (marker != NULL) {
-            u32 j;
-
-            fclose(marker);
-            for (j = 0; j < xpatches.count; j++) {
-                xpatches.items[j].enabled = false;
-            }
-            remove(XDELTA_MARKER);
-            xdelta_marker_active = false;
-            OSReport("xdelta: the last boot did not finish; all patches are OFF\n");
+        for (j = 0; j < xpatches.count; j++) {
+            xpatches.items[j].enabled = false;
         }
+        OSReport("xdelta: the last boot did not finish; all patches are OFF\n");
+    }
+    if (marker >= 0) {
+        clear_boot_marker();
     }
     save_xdelta_states();
     OSReport("xdelta: %u patch(es) found\n", xpatches.count);
@@ -1046,8 +1075,7 @@ static void disable_all_xdelta(void)
     for (i = 0; i < xpatches.count; i++) {
         xpatches.items[i].enabled = false;
     }
-    remove(XDELTA_MARKER);
-    xdelta_marker_active = false;
+    clear_boot_marker();
     save_xdelta_states();
     OSReport("xdelta: all patches are now OFF\n");
 }
@@ -1066,8 +1094,7 @@ static void mark_boot_patch(const char* name)
 void ps3_dvd_xdelta_boot_confirm(void)
 {
     if (xdelta_marker_active) {
-        remove(XDELTA_MARKER);
-        xdelta_marker_active = false;
+        clear_boot_marker();
     }
 }
 

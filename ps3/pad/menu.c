@@ -16,6 +16,7 @@
 
 #include "../dvd/dvd.h"
 #include "../gx/backend.h"
+#include "../os/sys.h"
 
 #ifndef PS3_OPTIONS_PATH
 #define PS3_OPTIONS_PATH "/dev_hdd0/game/MACE00001/USRDIR/options.txt"
@@ -429,7 +430,7 @@ static void draw(void)
     }
     text(MARGIN, MARGIN + 13 * LINE_H,
          entering ? "UP/DOWN DIGIT   A JOIN   B BACK"
-                  : row >= ROWS + mods_n ? "XDELTA: REBOOT TO APPLY"
+                  : row >= ROWS + mods_n ? "XDELTA: CHANGE CLOSES GAME"
                                          : "A CHANGE  B CLOSE  TRIANGLE REFRESH",
          COLOR_DIM);
 }
@@ -555,6 +556,10 @@ static void toggle_xdelta_row(int index)
 
     if (ps3_dvd_xdelta_get((u32) index, name, sizeof(name), &on)) {
         ps3_dvd_xdelta_set((u32) index, !on);
+        // The patch applies only at game start. Close the game so the player opens it again.
+        close_menu();
+        gp_stop();
+        ps3_sys_exit();
     }
 }
 

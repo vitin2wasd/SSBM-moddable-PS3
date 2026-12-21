@@ -70,9 +70,9 @@ for `/PlMr.dat`).
 
 The PS3 menu has an **XDELTA PATCHES** section under **MODS**. Each row shows the patch file name.
 Turn a patch on or off with **A** or left/right. Only one patch can be on: turning one on turns
-the others off. A new patch starts **OFF**. The menu saves your choice to `xdelta.txt` at once.
-The patch applies on the next game start, so reboot the game after you change it. The selected
-patch stays on across normal reboots.
+the others off. A new patch starts **OFF**. The menu saves your choice to `xdelta.txt` at once
+and closes the game. Open the game again to apply the new choice. The selected patch stays on
+across normal starts.
 
 The state is saved in `USRDIR/xdelta.txt`, one line for each patch file name:
 
@@ -83,8 +83,8 @@ OtherPatch.xdelta=0
 
 `1` is on and `0` is off. A patch that is not in the file starts off. If the game crashes on
 boot, the port turns all patches off automatically on the next start. You can also set every
-line to `0` (or delete `xdelta.txt`) to turn all patches off. A normal boot clears the boot
-marker after the first game frame, so the patch stays on for the next boot. If the selected
+line to `0` (or delete `xdelta.txt`) to turn all patches off. A normal start empties and removes
+the boot marker after the first game frame, so the patch stays on for the next start. If the selected
 patch is invalid or does not match the disc file, the port turns all patches off automatically.
 Xdelta3 patches must use the default VCDIFF format without secondary compression.
 
@@ -148,7 +148,7 @@ the mod list.
 | Input Delay | Netplay input delay, 0-7 frames. Default 2. |
 | Netplay | Host or join an online match. |
 | Mods | Turn each mod folder ON or OFF. Triangle refreshes the list. |
-| Xdelta Patches | Turn a patch ON or OFF. Only one patch can be on. Reboot the game to apply it. Triangle refreshes the list. |
+| Xdelta Patches | Turn a patch ON or OFF. Only one patch can be on. The game closes after a change; open it again to apply it. Triangle refreshes the list. |
 
 ## Netplay
 
