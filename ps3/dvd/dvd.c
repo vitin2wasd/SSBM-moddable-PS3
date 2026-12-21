@@ -1432,8 +1432,8 @@ void ps3_dvd_xdelta_set(u32 index, bool enabled)
             changed = true;
         }
         if (changed) {
+            // Only save the choice here. The patch is applied on the next game start.
             save_xdelta_states();
-            build_overrides();
             OSReport("xdelta: %s is %s\n", xpatches.items[index].name, enabled ? "ON" : "OFF");
         }
     }

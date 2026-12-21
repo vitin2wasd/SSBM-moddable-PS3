@@ -61,16 +61,18 @@ next opens a file from that mod. Files the game already loaded stay the same unt
 
 ### Xdelta patches
 
-Put xdelta3 patch files in `/dev_hdd0/game/MACE00001/USRDIR/xdelta/` or in `/dev_usbXXX/xdelta/`.
-Do not put them in the `mods` folders. A patch changes one disc file when the game reads it.
+The package creates the folder `/dev_hdd0/game/MACE00001/USRDIR/xdelta/`. Put xdelta3 patch files
+there or in `/dev_usbXXX/xdelta/`. Do not put them in the `mods` folders. A patch changes one disc
+file when the game reads it.
 The game finds the disc file from the xdelta3 application header. If the patch has no
 application header, name the patch `<disc file name>.xdelta` (for example `PlMr.dat.xdelta`
 for `/PlMr.dat`).
 
 The PS3 menu has an **XDELTA PATCHES** section under **MODS**. Each row shows the patch file name.
 Turn a patch on or off with **A** or left/right. Only one patch can be on: turning one on turns
-the others off. A new patch starts **OFF**. The patch applies on the next game start, so reboot
-the game after you change it.
+the others off. A new patch starts **OFF**. The menu saves your choice to `xdelta.txt` at once.
+The patch applies on the next game start, so reboot the game after you change it. The selected
+patch stays on across normal reboots.
 
 The state is saved in `USRDIR/xdelta.txt`, one line for each patch file name:
 
@@ -81,8 +83,9 @@ OtherPatch.xdelta=0
 
 `1` is on and `0` is off. A patch that is not in the file starts off. If the game crashes on
 boot, the port turns all patches off automatically on the next start. You can also set every
-line to `0` (or delete `xdelta.txt`) to turn all patches off. If the selected patch is invalid
-or does not match the disc file, the port turns all patches off automatically.
+line to `0` (or delete `xdelta.txt`) to turn all patches off. A normal boot clears the boot
+marker after the first game frame, so the patch stays on for the next boot. If the selected
+patch is invalid or does not match the disc file, the port turns all patches off automatically.
 Xdelta3 patches must use the default VCDIFF format without secondary compression.
 
 ### Portraits and icons
