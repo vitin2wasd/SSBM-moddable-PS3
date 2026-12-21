@@ -32,11 +32,13 @@ Put each mod in its own folder in `/dev_hdd0/game/MACE00001/USRDIR/mods/` or in 
 The folder mirrors the disc root:
 
 ```
-USRDIR/mods/MyMoveset/PlMr.dat              -> /PlMr.dat
-USRDIR/mods/MyMoveset/audio/us/mario.ssm    -> /audio/us/mario.ssm
-USRDIR/mods/MySkin/PlMrGr.dat               -> /PlMrGr.dat
-USRDIR/mods/MySkin/MnSlMap.usd              -> /MnSlMap.usd
-USRDIR/mods/MySkin/MnSlChr.usd.patch        -> patch for /MnSlChr.usd
+USRDIR/mods/MyMoveset/PlMr.dat                      -> /PlMr.dat
+USRDIR/mods/MyMoveset/audio/us/mario.ssm            -> /audio/us/mario.ssm
+USRDIR/mods/MySkin/GreenMario/PlMrGr.dat            -> /PlMrGr.dat
+USRDIR/mods/MySkin/GreenMario/csp.png               -> green Mario portrait
+USRDIR/mods/MySkin/GreenMario/stc.png               -> green Mario stock icon
+USRDIR/mods/MySkin/MnSlMap.usd                      -> /MnSlMap.usd
+USRDIR/mods/MySkin/MnSlChr.usd.patch                -> optional patch for /MnSlChr.usd
 ```
 
 Any disc file works: character data (moveset or skin), soundbanks (`.ssm`), sound scripts (`.sem`) and
@@ -90,12 +92,29 @@ Xdelta3 patches must use the default VCDIFF format without secondary compression
 
 ### Portraits and icons
 
-Portraits (CSPs) and CSS icons live in `MnSlChr.usd`. A mod can change them with an
-`MnSlChr.usd.patch` file in its folder. The port applies the patch in memory when it loads
-`MnSlChr.usd`; the disc file is not changed.
+A skin can change its CSS portrait (CSP) and CSS stock icon (STC) without a patch file.
+Put the costume file and its PNG files in the same subfolder, one skin per subfolder:
 
-To make a patch from DAT Texture Wizard PNG files (for example `MnSlChr.usd_0x316A40_9.png`),
-put them in the mod folder and run:
+```
+USRDIR/mods/MySkin/GreenMario/PlMrGr.dat    the green Mario costume
+USRDIR/mods/MySkin/GreenMario/csp.png       the green Mario portrait, 136x188
+USRDIR/mods/MySkin/GreenMario/stc.png       the green Mario stock icon, 24x24 (optional)
+```
+
+The name `csp.png` means the portrait and `stc.png` means the stock icon. The size must
+match: 136x188 for `csp.png` and 24x24 for `stc.png`. The port finds the costume by the
+`.dat` file in the same folder (`PlMrGr.dat` here), so the folder name is yours to choose.
+Keep one costume `.dat` in each skin subfolder. Mods can still keep shared files, such as
+`PlMr.dat` or `PlMrAJ.dat`, at the top of the mod folder.
+
+When the game loads `MnSlChr.usd`, the port puts each `csp.png` into that costume's
+portrait cell and each `stc.png` into its stock icon cell. It also puts `stc.png` icons
+into `IfAll.usd`, `GmRst.usd` and `GmTou3p.usd` for the in-match stock icons. The disc
+files are changed in memory only. PNG files can be palette, RGB, RGBA or gray, 8-bit or
+smaller palette, without interlacing. Colors are converted to the game's RGB5A3 format.
+
+The old `MnSlChr.usd.patch` file still works. To make one from DAT Texture Wizard PNG
+files (for example `MnSlChr.usd_0x316A40_9.png`), put them in the mod folder and run:
 
 ```sh
 python3 ps3/tools/texpatch.py USRDIR/mods/MySkin
@@ -103,8 +122,7 @@ python3 ps3/tools/texpatch.py USRDIR/mods/MySkin
 
 The tool writes `<archive>.patch` in that folder. It needs only Python 3. Type 9 (C8) and
 type 8 (C4) images are supported. The patch stores the new image and its RGB5A3 palette.
-The port finds the palette location in the loaded archive. Do not put the original PNG files
-in the mod folder; the port does not read them.
+The port finds the palette location in the loaded archive.
 Scripts that need m-ex code, such as custom-code `scripts.sem` files, do not run: the port has no m-ex code loader.
 
 ## Controls

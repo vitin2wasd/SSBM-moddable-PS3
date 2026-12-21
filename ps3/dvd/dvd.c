@@ -17,6 +17,7 @@
 #include "../os/intr.h"
 #include "../os/mem.h"
 #include "../os/sync.h"
+#include "tex.h"
 #include "xdelta.h"
 
 #ifndef PS3_APP_DIR
@@ -44,6 +45,7 @@
 
 static s32 path_to_entry(const char* path);
 static u8* read_whole(const char* path, u32* size);
+static bool apply_skin_textures(const char* filename, u8* data, size_t size);
 
 typedef struct Override {
     // Disc entry, or 0 for a file that the disc does not have.
@@ -51,9 +53,32 @@ typedef struct Override {
     u32 size;
     char name[PATH_SIZE];
     char path[PATH_SIZE];
+    // Mod folder and the folder inside it, e.g. "MultiSkin" and "/GreenMario".
+    char group[PATH_SIZE];
+    char folder[PATH_SIZE];
     // A patch result in memory. When set, path is not used.
     u8* data;
 } Override;
+
+// One csp.png or stc.png override and the costume file in the same folder.
+typedef struct SkinPng {
+    char name[PATH_SIZE];
+    char path[PATH_SIZE];
+    char target[16];
+    bool stock;
+    bool tried;
+    bool ok;
+    u8* image;
+    u32 image_size;
+    u8* palette;
+    u32 palette_size;
+} SkinPng;
+
+static struct {
+    u32 count;
+    u32 capacity;
+    SkinPng* items;
+} skin_pngs;
 
 // Files in the mod folders replace the disc files with the same path.
 // A mod can have its own subfolder: mods/MyMoveset/PlMr.dat replaces /PlMr.dat.
@@ -455,7 +480,7 @@ static u32 find_palette(const u8* file, size_t file_size, u32 image_file_offset)
 // Patch file: "MTP2", big-endian u32 count, then count records of:
 // kind(1), image offset, image length, fallback palette offset, image bytes,
 // palette length, palette bytes. kind 1 is an indexed texture image with its palette.
-bool ps3_dvd_apply_patch(const char* filename, void* image, size_t size)
+static bool apply_patch_file(const char* filename, void* image, size_t size)
 {
     Override* ov;
     char patch_name[PATH_SIZE];
@@ -524,9 +549,38 @@ bool ps3_dvd_apply_patch(const char* filename, void* image, size_t size)
     return ok;
 }
 
-static void add_override(const char* full, const char* rel)
+// Applies a legacy <archive>.patch file and any mod CSP/STC PNGs to a file image in memory.
+// Returns true when a patch or a skin texture was applied.
+bool ps3_dvd_apply_patch(const char* filename, void* image, size_t size)
+{
+    bool patch = apply_patch_file(filename, image, size);
+    bool skins = apply_skin_textures(filename, image, size);
+
+    return patch || skins;
+}
+
+static void rel_folder(const char* rel, char* out, size_t size)
+{
+    const char* slash = strrchr(rel, '/');
+    size_t n;
+
+    if (slash == NULL || size < 2) {
+        out[0] = '\0';
+        return;
+    }
+    n = (size_t) (slash - rel);
+    if (n + 2 > size) {
+        n = size - 2;
+    }
+    out[0] = '/';
+    memcpy(out + 1, rel, n);
+    out[n + 1] = '\0';
+}
+
+static void add_override(const char* full, const char* rel, const char* group)
 {
     char vpath[PATH_SIZE];
+    char folder[PATH_SIZE];
     struct stat st;
     Override* ov = NULL;
     s32 entry;
@@ -538,6 +592,7 @@ static void add_override(const char* full, const char* rel)
     {
         return;
     }
+    rel_folder(rel, folder, sizeof(folder));
     entry = path_to_entry(vpath);
     if (entry > 0 && entry_is_dir((u32) entry)) {
         return;
@@ -555,7 +610,22 @@ static void add_override(const char* full, const char* rel)
         }
     }
     if (entry < 0) {
+        const char* base = strrchr(rel, '/');
+        base = base != NULL ? base + 1 : rel;
         entry = 0;
+        // Give PNG overrides a path with the mod and skin folder, so two mods can both have one.
+        if (group[0] != '\0' &&
+            (strcasecmp(base, "csp.png") == 0 || strcasecmp(base, "stc.png") == 0)) {
+            size_t g = strlen(group), f = strlen(folder), b = strlen(base);
+
+            if (g + f + b + 3 <= sizeof(vpath)) {
+                memcpy(vpath, "/", 1);
+                memcpy(vpath + 1, group, g);
+                memcpy(vpath + 1 + g, folder, f);
+                vpath[1 + g + f] = '/';
+                memcpy(vpath + 2 + g + f, base, b + 1);
+            }
+        }
         ov = find_virtual(vpath);
     }
     if (ov == NULL && entry > 0) {
@@ -587,6 +657,8 @@ static void add_override(const char* full, const char* rel)
     }
     ov->size = (u32) st.st_size;
     snprintf(ov->path, sizeof(ov->path), "%s", full);
+    snprintf(ov->group, sizeof(ov->group), "%s", group);
+    snprintf(ov->folder, sizeof(ov->folder), "%s", folder);
     OSReport("dvd: mod /%s %s\n", rel, entry > 0 ? "replaces the disc file" : "adds a new file");
 }
 
@@ -629,13 +701,29 @@ static bool add_memory_override(u32 entry, u8* data, u32 size, const char* label
     return true;
 }
 
+static void clear_skin_pngs(void)
+{
+    u32 i;
+
+    for (i = 0; i < skin_pngs.count; i++) {
+        free(skin_pngs.items[i].image);
+        free(skin_pngs.items[i].palette);
+        skin_pngs.items[i].image = NULL;
+        skin_pngs.items[i].palette = NULL;
+    }
+    skin_pngs.count = 0;
+}
+
 static void clear_overrides(void)
 {
     u32 i;
 
+    clear_skin_pngs();
     for (i = 0; i < overrides.count; i++) {
         free(overrides.files[i].data);
         overrides.files[i].data = NULL;
+        overrides.files[i].group[0] = '\0';
+        overrides.files[i].folder[0] = '\0';
     }
     overrides.count = 0;
 }
@@ -1290,7 +1378,158 @@ static void apply_xdelta_active(void)
     free(patch);
 }
 
-static void scan_overrides(const char* dir, const char* rel, int depth)
+// Pairs each /<folder>/csp.png or /<folder>/stc.png with the one costume .dat/.usd in that folder.
+static void build_skin_pngs(void)
+{
+    char folder[PATH_SIZE];
+    u32 i, j;
+
+    for (i = 0; i < overrides.count; i++) {
+        Override* png = &overrides.files[i];
+        const char* base;
+        bool stock;
+        const Override* costume = NULL;
+        const char* target = NULL;
+        u32 matches = 0;
+        SkinPng* item;
+
+        if (png->entry != 0) {
+            continue;
+        }
+        base = strrchr(png->name, '/');
+        base = base != NULL ? base + 1 : png->name;
+        if (strcasecmp(base, "csp.png") == 0) {
+            stock = false;
+        } else if (strcasecmp(base, "stc.png") == 0) {
+            stock = true;
+        } else {
+            continue;
+        }
+        snprintf(folder, sizeof(folder), "%s", png->folder);
+        for (j = 0; j < overrides.count; j++) {
+            Override* ov = &overrides.files[j];
+            const char* ovbase;
+
+            if (ov->entry == 0 || strcasecmp(ov->group, png->group) != 0 ||
+                strcasecmp(ov->folder, folder) != 0) {
+                continue;
+            }
+            ovbase = strrchr(ov->name, '/');
+            ovbase = ovbase != NULL ? ovbase + 1 : ov->name;
+            if (ps3_tex_costume_valid(ovbase)) {
+                costume = ov;
+                target = ovbase;
+                matches++;
+            }
+        }
+        if (matches == 0) {
+            OSReport("dvd: mod %s has no costume file in its folder; ignored\n", png->name);
+            continue;
+        }
+        if (matches > 1) {
+            OSReport("dvd: mod %s has %u costume files in its folder; put each skin in its own folder\n",
+                     png->name, matches);
+            continue;
+        }
+        if (skin_pngs.count == skin_pngs.capacity) {
+            u32 capacity = skin_pngs.capacity == 0 ? 16 : skin_pngs.capacity * 2;
+            SkinPng* grown = realloc(skin_pngs.items, capacity * sizeof(SkinPng));
+
+            if (grown == NULL) {
+                OSReport("dvd: no memory for %s; ignored\n", png->name);
+                return;
+            }
+            skin_pngs.items = grown;
+            skin_pngs.capacity = capacity;
+        }
+        item = &skin_pngs.items[skin_pngs.count++];
+        memset(item, 0, sizeof(*item));
+        snprintf(item->name, sizeof(item->name), "%s", png->name);
+        snprintf(item->path, sizeof(item->path), "%s", png->path);
+        if (strlen(target) < sizeof(item->target)) {
+            memcpy(item->target, target, strlen(target) + 1);
+        }
+        item->stock = stock;
+        (void) costume;
+        OSReport("dvd: %s is the %s for %s\n", item->name, stock ? "stock icon" : "portrait",
+                 item->target);
+    }
+}
+
+// Encodes a PNG override once. The caller holds io_lock.
+static bool ensure_skin_png(SkinPng* item)
+{
+    u8* png;
+    u32 png_size = 0;
+    char err[64] = "";
+
+    if (item->tried) {
+        return item->ok;
+    }
+    item->tried = true;
+    png = read_whole(item->path, &png_size);
+    if (png == NULL) {
+        OSReport("dvd: %s cannot be read\n", item->name);
+        return false;
+    }
+    item->ok = ps3_tex_encode_png(png, png_size, item->stock, &item->image, &item->image_size,
+                                  &item->palette, &item->palette_size, err, sizeof(err));
+    free(png);
+    if (!item->ok) {
+        OSReport("dvd: %s is not a usable PNG: %s\n", item->name, err);
+    }
+    return item->ok;
+}
+
+// Applies csp.png/stc.png overrides of the active mods to a loaded archive image.
+static bool apply_skin_textures(const char* filename, u8* data, size_t size)
+{
+    bool portraits = false, stocks = false;
+    Ps3TexPatch* patches = NULL;
+    int count = 0, applied = 0;
+    u32 i;
+
+    if (!ps3_tex_archive_name(filename, &portraits, &stocks)) {
+        return false;
+    }
+    ps_mutex_lock(&io_lock);
+    if (skin_pngs.count == 0) {
+        ps_mutex_unlock(&io_lock);
+        return false;
+    }
+    patches = calloc(skin_pngs.count, sizeof(Ps3TexPatch));
+    if (patches != NULL) {
+        for (i = 0; i < skin_pngs.count; i++) {
+            SkinPng* item = &skin_pngs.items[i];
+
+            if (item->stock && !stocks) {
+                continue;
+            }
+            if (!item->stock && !portraits) {
+                continue;
+            }
+            if (!ensure_skin_png(item)) {
+                continue;
+            }
+            patches[count].target = item->target;
+            patches[count].stock = item->stock;
+            patches[count].image = item->image;
+            patches[count].image_size = item->image_size;
+            patches[count].palette = item->palette;
+            patches[count].palette_size = item->palette_size;
+            count++;
+        }
+        applied = ps3_tex_apply(data, size, portraits, stocks, patches, count);
+        free(patches);
+    }
+    ps_mutex_unlock(&io_lock);
+    if (applied > 0) {
+        OSReport("dvd: %s: %d portrait/icon texture(s) applied\n", filename, applied);
+    }
+    return applied > 0;
+}
+
+static void scan_overrides(const char* dir, const char* rel, const char* group, int depth)
 {
     DIR* d = opendir(dir);
     struct dirent* e;
@@ -1315,17 +1554,17 @@ static void scan_overrides(const char* dir, const char* rel, int depth)
             if (depth == 0) {
                 if (disc_dir(e->d_name)) {
                     if (depth < MAX_OVERRIDE_DEPTH) {
-                        scan_overrides(full, child, depth + 1);
+                        scan_overrides(full, child, group, depth + 1);
                     }
                 } else if (mod_enabled(e->d_name)) {
                     // The mod folder name is not part of the disc path.
-                    scan_overrides(full, "", depth + 1);
+                    scan_overrides(full, "", e->d_name, depth + 1);
                 }
             } else if (depth < MAX_OVERRIDE_DEPTH) {
-                scan_overrides(full, child, depth + 1);
+                scan_overrides(full, child, group, depth + 1);
             }
         } else if (S_ISREG(st.st_mode)) {
-            add_override(full, child);
+            add_override(full, child, group);
         }
     }
     closedir(d);
@@ -1343,12 +1582,13 @@ static void build_overrides(void)
     }
     disc.open_entry = 0;
     clear_overrides();
-    scan_overrides(OVERRIDE_DIR, "", 0);
+    scan_overrides(OVERRIDE_DIR, "", "", 0);
     for (i = 0; i < MAX_USB; i++) {
         snprintf(usb, sizeof(usb), "/dev_usb%03d/mods", i);
-        scan_overrides(usb, "", 0);
+        scan_overrides(usb, "", "", 0);
     }
     apply_xdelta_active();
+    build_skin_pngs();
     if (overrides.count != 0) {
         OSReport("dvd: %u file override(s) active\n", overrides.count);
     }
@@ -1502,6 +1742,8 @@ static void unmount(void)
     free(disc.parent);
     memset(&disc, 0, sizeof(disc));
     clear_overrides();
+    free(skin_pngs.items);
+    memset(&skin_pngs, 0, sizeof(skin_pngs));
     free(overrides.files);
     memset(&overrides, 0, sizeof(overrides));
 }
